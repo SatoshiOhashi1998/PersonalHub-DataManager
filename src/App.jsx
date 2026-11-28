@@ -13,6 +13,27 @@ const navItems = [
 ]
 const resourceLabels = { videos: '動画', musics: '音楽', comments: 'コメント', vocabularies: '語彙' }
 
+const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '')
+
+function getCurrentRoute() {
+  const pathname = window.location.pathname
+
+  let relativePath = pathname
+
+  if (pathname === BASE_PATH || pathname === `${BASE_PATH}/`) {
+    relativePath = '/'
+  } else if (pathname.startsWith(`${BASE_PATH}/`)) {
+    relativePath = pathname.slice(BASE_PATH.length)
+  }
+
+  const parts = relativePath.split('/').filter(Boolean)
+
+  return {
+    page: parts[0] || 'dashboard',
+    selected: parts[1] ? decodeURIComponent(parts[1]) : null,
+  }
+}
+
 function getItems(data) {
   if (Array.isArray(data)) return data
   if (Array.isArray(data?.items)) return data.items
@@ -39,7 +60,7 @@ function displayValue(value) {
 }
 
 function App() {
-  const [page, setPage] = useState(() => window.location.pathname.split('/')[1] || 'dashboard')
+  const [page, setPage] = useState(() => getCurrentRoute().page)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -50,8 +71,14 @@ function App() {
   const [saving, setSaving] = useState(false)
 
   const navigate = useCallback((next, id) => {
-    const path = next === 'dashboard' ? '/' : id ? `/${next}/${encodeURIComponent(id)}` : `/${next}`
+    const path = next === 'dashboard'
+      ? `${BASE_PATH}/`
+      : id
+        ? `${BASE_PATH}/${next}/${encodeURIComponent(id)}`
+        : `${BASE_PATH}/${next}`
+
     window.history.pushState({}, '', path)
+
     setPage(next)
     setSelected(id || null)
     setQuery('')
@@ -60,12 +87,17 @@ function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      const parts = window.location.pathname.split('/').filter(Boolean)
-      setPage(parts[0] || 'dashboard')
-      setSelected(parts[1] ? decodeURIComponent(parts[1]) : null)
+      const route = getCurrentRoute()
+
+      setPage(route.page)
+      setSelected(route.selected)
     }
+
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
+
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+    }
   }, [])
 
   const loadData = useCallback(async () => {

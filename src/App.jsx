@@ -20,6 +20,13 @@ function getItems(data) {
   if (Array.isArray(data?.data)) return data.data
   return []
 }
+function getCommentMediaType(mediaType) {
+  const type = String(mediaType || '').toLowerCase()
+  if (type.includes('audio') || type.includes('music')) return 'audio'
+  if (type.includes('youtube')) return 'youtube'
+  return 'youtube'
+}
+
 function openMediaPlayer(id, type = 'video') {
   if (id == null || String(id).trim() === '') return
   const url = `http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(String(id))}&type=${encodeURIComponent(type)}`
@@ -196,7 +203,7 @@ function App() {
                           {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
                             : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
                             : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
-                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, 'video')}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
+                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
                         </tr>
                       })}
                     </tbody></table></div>
@@ -297,7 +304,7 @@ function DetailPage({ resource, id, onBack }) {
     return () => { alive = false }
   }, [resource, id])
   return <section className="page-section"><button className="back-link" onClick={onBack}>← 一覧に戻る</button><PageHeading eyebrow="DETAIL" title="データ詳細" description={`ID: ${id}`} />
-    {error ? <div className="alert error">{error}</div> : !data ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <><div className="detail-actions">{(resource === 'videos' || resource === 'musics') && <button className="button primary" onClick={() => openMediaPlayer(id, resource === 'musics' ? 'audio' : 'video')}>▶ MediaPlayerで再生</button>}{resource === 'comments' && data.video_id && <button className="button primary" onClick={() => openMediaPlayer(data.video_id, 'video')}>▶ 紐づく動画を再生</button>}</div><div className="panel detail-panel"><pre>{JSON.stringify(data, null, 2)}</pre></div></>}
+    {error ? <div className="alert error">{error}</div> : !data ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <><div className="detail-actions">{(resource === 'videos' || resource === 'musics') && <button className="button primary" onClick={() => openMediaPlayer(id, resource === 'musics' ? 'audio' : 'video')}>▶ MediaPlayerで再生</button>}{resource === 'comments' && data.video_id && <button className="button primary" onClick={() => openMediaPlayer(data.video_id, getCommentMediaType(data.media_type))}>▶ 紐づくメディアを再生</button>}</div><div className="panel detail-panel"><pre>{JSON.stringify(data, null, 2)}</pre></div></>}
   </section>
 }
 

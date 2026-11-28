@@ -42,10 +42,14 @@ function getItems(data) {
   return []
 }
 function getCommentMediaType(mediaType) {
-  const type = String(mediaType || '').toLowerCase()
-  if (type.includes('audio') || type.includes('music')) return 'audio'
-  if (type.includes('youtube')) return 'youtube'
-  return 'youtube'
+  const type = String(mediaType || 'video').trim().toLowerCase()
+
+  if (type === 'audio' || type === 'music') return 'audio'
+  if (type === 'youtube') return 'youtube'
+  if (type === 'video') return 'video'
+
+  // 未知の値や空欄は、コメントの既定メディア種別に合わせて video とする。
+  return 'video'
 }
 
 function openMediaPlayer(id, type = 'video') {

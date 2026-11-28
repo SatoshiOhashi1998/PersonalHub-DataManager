@@ -241,7 +241,7 @@ function RecordEditor({ editor, saving, onClose, onSave }) {
     const next = { ...current, [name]: value }
     if (['videos', 'musics'].includes(editor.resource) && editor.mode === 'create' && name === 'new_name') {
       const filename = value.split(/[\\/]/).pop()
-      next.id = filename.replace(/\\.[^.]+$/, '')
+      next.id = filename.replace(/\.[^.]+$/, '')
     }
     return next
   })

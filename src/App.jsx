@@ -149,13 +149,13 @@ function App() {
                   <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
                   {filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
                     <div className="table-scroll"><table><thead><tr>
-                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>パス</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
+                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
                       <th className="actions-heading">操作</th>
                     </tr></thead><tbody>
                       {filtered.map((item, index) => {
                         const id = item.id ?? item.video_id ?? index
                         return <tr key={id}>
-                          {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.new_name)}</td><td className="path-cell">{displayValue(item.path)}</td></>
+                          {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
                             : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
                             : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
                           <td><div className="row-actions"><button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>

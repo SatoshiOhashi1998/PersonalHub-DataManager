@@ -1,122 +1,204 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { databaseApi } from './api/databaseApi'
+import { mediaApi } from './api/mediaApi'
 import './App.css'
 
+const navItems = [
+  { id: 'dashboard', label: 'ダッシュボード', icon: '⌂' },
+  { id: 'videos', label: '動画', icon: '▣' },
+  { id: 'musics', label: '音楽', icon: '♫' },
+  { id: 'comments', label: 'コメント', icon: '☷' },
+  { id: 'vocabularies', label: '語彙', icon: 'Aa' },
+  { id: 'settings', label: '設定', icon: '⚙' },
+]
+const resourceLabels = { videos: '動画', musics: '音楽', comments: 'コメント', vocabularies: '語彙' }
+
+function getItems(data) {
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.items)) return data.items
+  if (Array.isArray(data?.results)) return data.results
+  if (Array.isArray(data?.data)) return data.data
+  return []
+}
+function displayValue(value) {
+  if (value == null || value === '') return '—'
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [page, setPage] = useState(() => window.location.pathname.split('/')[1] || 'dashboard')
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [apiBase, setApiBase] = useState(import.meta.env.VITE_API_BASE_URL || '')
+  const [selected, setSelected] = useState(null)
+
+  const navigate = useCallback((next, id) => {
+    const path = next === 'dashboard' ? '/' : id ? `/${next}/${encodeURIComponent(id)}` : `/${next}`
+    window.history.pushState({}, '', path)
+    setPage(next)
+    setSelected(id || null)
+    setQuery('')
+    setError('')
+  }, [])
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parts = window.location.pathname.split('/').filter(Boolean)
+      setPage(parts[0] || 'dashboard')
+      setSelected(parts[1] ? decodeURIComponent(parts[1]) : null)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const loadData = useCallback(async () => {
+    if (!['videos', 'musics', 'comments', 'vocabularies'].includes(page)) {
+      setItems([])
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const response = page === 'videos' ? await mediaApi.listVideos()
+        : page === 'musics' ? await mediaApi.listMusics()
+        : await databaseApi.list(page)
+      setItems(getItems(response))
+    } catch (err) {
+      setItems([])
+      setError(err.message || 'データを取得できませんでした。')
+    } finally {
+      setLoading(false)
+    }
+  }, [page])
+
+  useEffect(() => { loadData() }, [loadData])
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    if (!term) return items
+    return items.filter(item => Object.values(item).some(value => displayValue(value).toLowerCase().includes(term)))
+  }, [items, query])
+
+  const title = navItems.find(item => item.id === page)?.label || 'データ詳細'
+
+  async function handleDelete(item) {
+    const id = item.id ?? item.video_id
+    if (id == null || !window.confirm('このレコードを削除しますか？')) return
+    try {
+      await databaseApi.remove(page, id)
+      await loadData()
+    } catch (err) {
+      setError(err.message || '削除に失敗しました。')
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand" onClick={() => navigate('dashboard')} aria-label="ホームへ">
+          <span className="brand-mark">PH</span>
+          <span><strong>PersonalHub</strong><small>DataManager</small></span>
         </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="nav-caption">WORKSPACE</div>
+        <nav className="nav-list" aria-label="メインメニュー">
+          {navItems.map(item => (
+            <button key={item.id} className={page === item.id ? 'nav-item active' : 'nav-item'} onClick={() => navigate(item.id)}>
+              <span className="nav-icon">{item.icon}</span>{item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <span className="status-dot" />
+          <span>PersonalHub API</span>
+          <small>ローカル接続</small>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </aside>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumb">PersonalHub <span>/</span> {title}</div>
+          <div className="topbar-right"><span className="local-badge">PERSONAL</span><div className="avatar">P</div></div>
+        </header>
+        <div className="page-content">
+          {page === 'dashboard' ? (
+            <Dashboard navigate={navigate} />
+          ) : page === 'settings' ? (
+            <section className="page-section">
+              <PageHeading eyebrow="CONFIGURATION" title="設定" description="Flask APIへの接続先を確認します。" />
+              <div className="panel settings-panel">
+                <label className="field-label" htmlFor="api-base">API接続先（任意）</label>
+                <input id="api-base" value={apiBase} onChange={event => setApiBase(event.target.value)} placeholder="空欄の場合はVite proxyを使用" />
+                <p className="muted">開発環境ではViteのproxy経由で localhost:5000 に接続します。</p>
+                <button className="button primary" onClick={() => window.alert('API接続先はこの画面の設定値として保持しています。環境変数 VITE_API_BASE_URL で設定することもできます。')}>設定を確認</button>
+              </div>
+            </section>
+          ) : selected ? (
+            <DetailPage resource={page} id={selected} onBack={() => navigate(page)} />
+          ) : (
+            <section className="page-section">
+              <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
+              <div className="toolbar">
+                <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
+                <button className="button subtle" onClick={loadData}>↻ 更新</button>
+              </div>
+              {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
+              {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
+                <div className="panel table-panel">
+                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
+                  {filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
+                    <div className="table-scroll"><table><thead><tr>
+                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>パス</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
+                      <th className="actions-heading">操作</th>
+                    </tr></thead><tbody>
+                      {filtered.map((item, index) => {
+                        const id = item.id ?? item.video_id ?? index
+                        return <tr key={id}>
+                          {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.new_name)}</td><td className="path-cell">{displayValue(item.path)}</td></>
+                            : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
+                            : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
+                          <td><div className="row-actions"><button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
+                        </tr>
+                      })}
+                    </tbody></table></div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+    </div>
   )
+}
+
+function PageHeading({ eyebrow, title, description }) {
+  return <div className="page-heading"><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>
+}
+
+function Dashboard({ navigate }) {
+  return <section className="page-section">
+    <div className="welcome-card"><div><div className="eyebrow light">PERSONAL WORKSPACE</div><h1>あなたのデータを、<br />ひとつの場所に。</h1><p>動画・音楽・コメント・語彙をまとめて管理できます。</p></div><div className="welcome-art"><span className="art-card art-one">▶</span><span className="art-card art-two">♫</span><span className="art-card art-three">Aa</span></div></div>
+    <PageHeading eyebrow="OVERVIEW" title="管理メニュー" description="管理したいデータを選択してください。" />
+    <div className="dashboard-grid">
+      {[['videos','動画','動画の一覧・詳細を表示','▣'],['musics','音楽','音楽データを管理','♫'],['comments','コメント','コメントを検索・管理','☷'],['vocabularies','語彙','単語や意味を整理','Aa']].map(([id,label,desc,icon]) => <button className="dashboard-card" key={id} onClick={() => navigate(id)}><span className="card-icon">{icon}</span><span className="card-title">{label}</span><span className="card-desc">{desc}</span><span className="card-arrow">↗</span></button>)}
+    </div>
+  </section>
+}
+
+function DetailPage({ resource, id, onBack }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let alive = true
+    const request = resource === 'videos' ? mediaApi.getVideoInfo(id) : resource === 'musics' ? mediaApi.getMusicInfo(id) : databaseApi.get(resource, id)
+    request.then(result => { if (alive) setData(result?.item || result?.data || result) }).catch(err => { if (alive) setError(err.message) })
+    return () => { alive = false }
+  }, [resource, id])
+  return <section className="page-section"><button className="back-link" onClick={onBack}>← 一覧に戻る</button><PageHeading eyebrow="DETAIL" title="データ詳細" description={`ID: ${id}`} />
+    {error ? <div className="alert error">{error}</div> : !data ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <div className="panel detail-panel"><pre>{JSON.stringify(data, null, 2)}</pre></div>}
+  </section>
 }
 
 export default App

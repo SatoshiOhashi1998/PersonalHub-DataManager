@@ -1,16 +1,91 @@
-# React + Vite
+# PersonalHub-DataManager
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+PersonalHub のデータをブラウザから閲覧・登録・編集・削除するための、個人利用向けデータ管理フロントエンドです。
 
-Currently, two official plugins are available:
+## 概要
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+本アプリケーションは React を使用したフロントエンドとして開発し、データの永続化や業務ロジックは Flask 製バックエンド API に委譲します。
 
-## React Compiler
+主な目的は、PersonalHub が保持する複数種類のデータを一元的に扱える管理画面を提供することです。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 主な機能
 
-## Expanding the ESLint configuration
+初期開発では、次のデータを管理対象とします。
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- 動画（Videos）
+- 音楽（Musics）
+- コメント（Comments）
+- 単語・語彙（Vocabularies）
+
+各データについて、バックエンド API が対応する範囲で次の操作を提供する予定です。
+
+- 一覧表示・検索
+- 詳細表示
+- 新規登録
+- 内容の編集
+- 削除
+
+※ 対応する検索条件、表示項目、入力項目は、Flask API の仕様とデータモデルを確認しながら実装します。
+
+## 技術構成
+
+### フロントエンド
+
+- React
+- Vite
+- JavaScript
+- CSS
+
+### バックエンド
+
+- Flask
+- PersonalHub の既存データベースおよび API
+
+バックエンドリポジトリ: [my-flask-app](https://github.com/SatoshiOhashi1998/my-flask-app)
+
+## アーキテクチャ
+
+```text
+Browser
+  |
+  v
+PersonalHub-DataManager (React)
+  |
+  | HTTP / JSON
+  v
+my-flask-app (Flask API)
+  |
+  v
+PersonalHub Database
+```
+
+フロントエンドからデータベースへ直接接続せず、データの取得・更新は Flask API 経由で行います。
+
+## 開発環境
+
+Node.js と npm をインストールしたうえで、プロジェクトのルートディレクトリから以下を実行します。
+
+```bash
+npm install
+npm run dev
+```
+
+> 初期セットアップ前のため、利用可能な npm scripts や環境変数の設定方法は、アプリケーションの実装に合わせて追記します。
+
+## API 接続設定
+
+フロントエンドは Flask API を利用します。開発環境・本番環境ごとの API のベース URL は、環境変数で管理する方針です。
+
+具体的な環境変数名、CORS 設定、認証方式などは、バックエンドの実際の設定を確認したうえで定義します。秘密情報や個人用の認証情報をソースコードに直接記述しないでください。
+
+## 開発方針
+
+- UI と API 通信処理を分離する
+- API 呼び出しを共通化し、エラー処理を一元管理する
+- データ種別ごとの画面・操作を機能単位で整理する
+- Flask API の仕様に沿って入力値を検証する
+- 個人利用を前提に、必要な機能から段階的に実装する
+
+## ステータス
+
+現在はフロントエンドの初期セットアップ・画面設計を進める段階です。

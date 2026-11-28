@@ -33,6 +33,8 @@ function App() {
   const [query, setQuery] = useState('')
   const [apiBase, setApiBase] = useState(import.meta.env.VITE_API_BASE_URL || '')
   const [selected, setSelected] = useState(null)
+  const [editor, setEditor] = useState(null)
+  const [saving, setSaving] = useState(false)
 
   const navigate = useCallback((next, id) => {
     const path = next === 'dashboard' ? '/' : id ? `/${next}/${encodeURIComponent(id)}` : `/${next}`
@@ -82,6 +84,35 @@ function App() {
   }, [items, query])
 
   const title = navItems.find(item => item.id === page)?.label || 'データ詳細'
+
+  async function openEditor(mode, item = null) {
+    setError('')
+    if (mode === 'edit' && ['videos', 'musics'].includes(page)) {
+      try {
+        const response = await databaseApi.get(page, item.id)
+        setEditor({ mode, resource: page, item: response?.data || response?.item || response })
+      } catch (err) {
+        setError(err.message || '編集データを取得できませんでした。')
+      }
+      return
+    }
+    setEditor({ mode, resource: page, item })
+  }
+
+  async function handleSave(data) {
+    setSaving(true)
+    setError('')
+    try {
+      if (editor.mode === 'create') await databaseApi.create(editor.resource, data)
+      else await databaseApi.update(editor.resource, editor.item.id, data)
+      setEditor(null)
+      await loadData()
+    } catch (err) {
+      setError(err.message || '保存に失敗しました。')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleDelete(item) {
     const id = item.id ?? item.video_id
@@ -142,6 +173,7 @@ function App() {
               <div className="toolbar">
                 <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
                 <button className="button subtle" onClick={loadData}>↻ 更新</button>
+                <button className="button primary toolbar-add" onClick={() => openEditor('create')}>＋ 新規登録</button>
               </div>
               {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
               {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
@@ -158,7 +190,7 @@ function App() {
                           {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
                             : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
                             : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
-                          <td><div className="row-actions"><button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
+                          <td><div className="row-actions"><button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
                         </tr>
                       })}
                     </tbody></table></div>
@@ -169,8 +201,61 @@ function App() {
           )}
         </div>
       </main>
+      {editor && <RecordEditor editor={editor} saving={saving} onClose={() => setEditor(null)} onSave={handleSave} />}
     </div>
   )
+}
+
+
+const formFields = {
+  comments: [
+    { name: 'video_id', label: '動画ID', required: true },
+    { name: 'author', label: '投稿者' },
+    { name: 'media_type', label: '種別' },
+    { name: 'content', label: 'コメント内容', required: true, multiline: true },
+  ],
+  vocabularies: [
+    { name: 'word', label: '単語', required: true },
+    { name: 'meaning', label: '意味', required: true, multiline: true },
+    { name: 'source', label: '出典' },
+    { name: 'tag', label: 'タグ' },
+  ],
+  videos: [
+    { name: 'id', label: 'ID（拡張子なし）', required: true },
+    { name: 'new_name', label: 'ファイル名', required: true },
+    { name: 'path', label: 'ファイルパス', required: true },
+    { name: 'original_name', label: '表示名', required: true },
+  ],
+  musics: [
+    { name: 'id', label: 'ID（拡張子なし）', required: true },
+    { name: 'new_name', label: 'ファイル名', required: true },
+    { name: 'path', label: 'ファイルパス', required: true },
+    { name: 'original_name', label: '表示名', required: true },
+  ],
+}
+
+function RecordEditor({ editor, saving, onClose, onSave }) {
+  const fields = formFields[editor.resource] || []
+  const [values, setValues] = useState(() => Object.fromEntries(fields.map(field => [field.name, editor.item?.[field.name] ?? ''])))
+  const change = (name, value) => setValues(current => ({ ...current, [name]: value }))
+  function submit(event) {
+    event.preventDefault()
+    const payload = Object.fromEntries(fields.map(field => [field.name, String(values[field.name] ?? '').trim()]).filter(([key, value]) => {
+      if (['comments', 'vocabularies'].includes(editor.resource)) return value !== '' || ['author', 'media_type', 'source', 'tag'].includes(key)
+      return true
+    }))
+    onSave(payload)
+  }
+  return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+      <div className="editor-header"><div><div className="eyebrow">RECORD</div><h2 id="editor-title">{editor.mode === 'create' ? '新規登録' : '編集'}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="閉じる">×</button></div>
+      <form onSubmit={submit}>
+        <div className="editor-fields">{fields.map(field => <label className="editor-field" key={field.name}><span>{field.label}{field.required ? ' *' : ''}</span>{field.multiline ? <textarea value={values[field.name]} required={field.required} rows={4} onChange={event => change(field.name, event.target.value)} /> : <input value={values[field.name]} required={field.required} readOnly={editor.mode === 'edit' && field.name === 'id'} onChange={event => change(field.name, event.target.value)} />}</label>)}</div>
+        {['videos', 'musics'].includes(editor.resource) && <p className="editor-note">メタデータのみを登録・編集します。ファイル自体は移動・変更されません。</p>}
+        <div className="editor-actions"><button type="button" className="button subtle" onClick={onClose}>キャンセル</button><button type="submit" className="button primary" disabled={saving}>{saving ? '保存中...' : '保存する'}</button></div>
+      </form>
+    </section>
+  </div>
 }
 
 function PageHeading({ eyebrow, title, description }) {

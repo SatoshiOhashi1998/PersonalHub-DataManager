@@ -248,6 +248,8 @@ function RecordEditor({ editor, saving, onClose, onSave }) {
   function submit(event) {
     event.preventDefault()
     const payload = Object.fromEntries(fields.map(field => [field.name, String(values[field.name] ?? '').trim()]).filter(([key, value]) => {
+      // Media record ID is immutable and is used in the URL to identify the record.
+      if (['videos', 'musics'].includes(editor.resource) && editor.mode === 'edit' && key === 'id') return false
       if (['comments', 'vocabularies'].includes(editor.resource)) return value !== '' || ['author', 'media_type', 'source', 'tag'].includes(key)
       return true
     }))

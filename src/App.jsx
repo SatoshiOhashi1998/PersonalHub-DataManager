@@ -237,7 +237,14 @@ const formFields = {
 function RecordEditor({ editor, saving, onClose, onSave }) {
   const fields = formFields[editor.resource] || []
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(field => [field.name, editor.item?.[field.name] ?? ''])))
-  const change = (name, value) => setValues(current => ({ ...current, [name]: value }))
+  const change = (name, value) => setValues(current => {
+    const next = { ...current, [name]: value }
+    if (['videos', 'musics'].includes(editor.resource) && editor.mode === 'create' && name === 'new_name') {
+      const filename = value.split(/[\\/]/).pop()
+      next.id = filename.replace(/\\.[^.]+$/, '')
+    }
+    return next
+  })
   function submit(event) {
     event.preventDefault()
     const payload = Object.fromEntries(fields.map(field => [field.name, String(values[field.name] ?? '').trim()]).filter(([key, value]) => {
@@ -250,7 +257,7 @@ function RecordEditor({ editor, saving, onClose, onSave }) {
     <section className="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-title">
       <div className="editor-header"><div><div className="eyebrow">RECORD</div><h2 id="editor-title">{editor.mode === 'create' ? '新規登録' : '編集'}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="閉じる">×</button></div>
       <form onSubmit={submit}>
-        <div className="editor-fields">{fields.map(field => <label className="editor-field" key={field.name}><span>{field.label}{field.required ? ' *' : ''}</span>{field.multiline ? <textarea value={values[field.name]} required={field.required} rows={4} onChange={event => change(field.name, event.target.value)} /> : <input value={values[field.name]} required={field.required} readOnly={editor.mode === 'edit' && field.name === 'id'} onChange={event => change(field.name, event.target.value)} />}</label>)}</div>
+        <div className="editor-fields">{fields.map(field => <label className="editor-field" key={field.name}><span>{field.label}{field.required ? ' *' : ''}</span>{field.multiline ? <textarea value={values[field.name]} required={field.required} rows={4} onChange={event => change(field.name, event.target.value)} /> : <input value={values[field.name]} required={field.required} readOnly={field.name === 'id' && ['videos', 'musics'].includes(editor.resource)} onChange={event => change(field.name, event.target.value)} />}</label>)}</div>
         {['videos', 'musics'].includes(editor.resource) && <p className="editor-note">メタデータのみを登録・編集します。ファイル自体は移動・変更されません。</p>}
         <div className="editor-actions"><button type="button" className="button subtle" onClick={onClose}>キャンセル</button><button type="submit" className="button primary" disabled={saving}>{saving ? '保存中...' : '保存する'}</button></div>
       </form>

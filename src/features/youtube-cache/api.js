@@ -63,3 +63,11 @@ export function refreshYouTubeVideoCache({ channelId, startDate, endDate }) {
     }),
   })
 }
+
+
+export function fetchYouTubeVideoComments(videoId, { signal } = {}) {
+  return requestJson(
+    `/api/comments/${encodeURIComponent(videoId)}`,
+    { signal },
+  )
+}

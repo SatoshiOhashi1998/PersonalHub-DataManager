@@ -86,7 +86,7 @@
 }
 
 .secondary-button,
-.icon-button {
+.cache-icon-button {
   background: var(--surface);
   color: var(--text-muted);
 }

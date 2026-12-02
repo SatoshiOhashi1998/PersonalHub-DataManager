@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { databaseApi } from './api/databaseApi'
 import { mediaApi } from './api/mediaApi'
+import YouTubeCachePage from './features/youtube-cache/pages/YouTubeCachePage.jsx'
 import './App.css'
 
 const navItems = [
   { id: 'dashboard', label: 'ダッシュボード', icon: '⌂' },
   { id: 'videos', label: '動画', icon: '▣' },
+  { id: 'youtube-cache', label: 'YouTubeキャッシュ', icon: '▶' },
   { id: 'musics', label: '音楽', icon: '♫' },
   { id: 'comments', label: 'コメント', icon: '☷' },
   { id: 'vocabularies', label: '語彙', icon: 'Aa' },
@@ -214,6 +216,8 @@ function App() {
                 <button className="button primary" onClick={() => window.alert('API接続先はこの画面の設定値として保持しています。環境変数 VITE_API_BASE_URL で設定することもできます。')}>設定を確認</button>
               </div>
             </section>
+          ) : page === 'youtube-cache' ? (
+            <YouTubeCachePage />
           ) : selected ? (
             <DetailPage resource={page} id={selected} onBack={() => navigate(page)} />
           ) : (
@@ -325,7 +329,7 @@ function Dashboard({ navigate }) {
     <div className="welcome-card"><div><div className="eyebrow light">PERSONAL WORKSPACE</div><h1>あなたのデータを、<br />ひとつの場所に。</h1><p>動画・音楽・コメント・語彙をまとめて管理できます。</p></div><div className="welcome-art"><span className="art-card art-one">▶</span><span className="art-card art-two">♫</span><span className="art-card art-three">Aa</span></div></div>
     <PageHeading eyebrow="OVERVIEW" title="管理メニュー" description="管理したいデータを選択してください。" />
     <div className="dashboard-grid">
-      {[['videos','動画','動画の一覧・詳細を表示','▣'],['musics','音楽','音楽データを管理','♫'],['comments','コメント','コメントを検索・管理','☷'],['vocabularies','語彙','単語や意味を整理','Aa']].map(([id,label,desc,icon]) => <button className="dashboard-card" key={id} onClick={() => navigate(id)}><span className="card-icon">{icon}</span><span className="card-title">{label}</span><span className="card-desc">{desc}</span><span className="card-arrow">↗</span></button>)}
+      {[['videos','動画','動画の一覧・詳細を表示','▣'],['youtube-cache','YouTubeキャッシュ','YouTube APIキャッシュを確認','▶'],['musics','音楽','音楽データを管理','♫'],['comments','コメント','コメントを検索・管理','☷'],['vocabularies','語彙','単語や意味を整理','Aa']].map(([id,label,desc,icon]) => <button className="dashboard-card" key={id} onClick={() => navigate(id)}><span className="card-icon">{icon}</span><span className="card-title">{label}</span><span className="card-desc">{desc}</span><span className="card-arrow">↗</span></button>)}
     </div>
   </section>
 }

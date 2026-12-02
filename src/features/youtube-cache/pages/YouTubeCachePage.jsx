@@ -4,6 +4,7 @@ import {
   fetchYouTubeVideoCacheDetail,
   fetchYouTubeCacheChannels,
   refreshYouTubeVideoCache,
+  fetchYouTubeVideoComments,
 } from '../api'
 import './youtube-cache.css'
 
@@ -35,6 +36,33 @@ function formatDuration(seconds) {
 }
 
 function VideoDetail({ video, loading, error, onClose }) {
+  const [comments, setComments] = useState([])
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentsError, setCommentsError] = useState('')
+
+  useEffect(() => {
+    if (!video?.video_id) {
+      setComments([])
+      return undefined
+    }
+
+    const controller = new AbortController()
+    setCommentsLoading(true)
+    setCommentsError('')
+    fetchYouTubeVideoComments(video.video_id, { signal: controller.signal })
+      .then(setComments)
+      .catch((fetchError) => {
+        if (fetchError.name !== 'AbortError') {
+          setCommentsError(fetchError.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCommentsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [video?.video_id])
+
   if (!video && !loading && !error) return null
 
   return (
@@ -61,14 +89,46 @@ function VideoDetail({ video, loading, error, onClose }) {
             <div><dt>公開日時</dt><dd>{formatDate(video.published_at)}</dd></div>
             <div><dt>再生時間</dt><dd>{formatDuration(video.duration)}</dd></div>
           </dl>
-          <a
-            className="youtube-watch-link"
-            href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            YouTubeで開く ↗
-          </a>
+          <div className="cache-detail-links">
+            <a
+              className="youtube-watch-link"
+              href={`http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(video.video_id)}&type=youtube`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              MyTubeで開く ↗
+            </a>
+            <a
+              className="youtube-watch-link"
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              YouTubeで開く ↗
+            </a>
+          </div>
+          <section className="cache-detail-comments" aria-label="動画コメント">
+            <h4>コメント <span>{comments.length}</span></h4>
+            {commentsLoading && <p className="cache-message">コメントを読み込んでいます...</p>}
+            {commentsError && <p className="cache-error" role="alert">{commentsError}</p>}
+            {!commentsLoading && !commentsError && comments.length === 0 && (
+              <p className="cache-comments-empty">コメントはありません。</p>
+            )}
+            {!commentsLoading && comments.length > 0 && (
+              <ul>
+                {comments.map((comment) => (
+                  <li key={comment.id}>
+                    <div className="cache-comment-meta">
+                      <strong>{comment.author || 'ゲスト'}</strong>
+                      <time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time>
+                      <span>{comment.media_type || '—'}</span>
+                    </div>
+                    <p>{comment.content}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
     </aside>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './App.css'
+import YouTubeCachePage from './features/youtube-cache/pages/YouTubeCachePage.jsx'
 
 const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -55,20 +56,7 @@ function HomePage() {
 }
 
 function VideosPage() {
-  return (
-    <section className="page-content">
-      <p className="eyebrow">DATA MANAGER / VIDEOS</p>
-      <h1>動画</h1>
-      <p className="page-description">
-        動画データ管理ページです。ここに動画一覧・検索・編集機能を実装していきます。
-      </p>
-      <div className="empty-state">
-        <span className="empty-state-icon" aria-hidden="true">▶</span>
-        <h2>動画データ</h2>
-        <p>動画管理機能はこのページに追加します。</p>
-      </div>
-    </section>
-  )
+  return <YouTubeCachePage />
 }
 
 function NotFoundPage() {
@@ -100,7 +88,7 @@ function App() {
         </AppLink>
         <nav className="main-nav" aria-label="メインナビゲーション">
           <AppLink to="/" className={page === 'home' ? 'nav-link active' : 'nav-link'}>トップ</AppLink>
-          <AppLink to="/videos" className={page === 'videos' ? 'nav-link active' : 'nav-link'}>動画</AppLink>
+          <AppLink to="/videos" className={page === 'videos' ? 'nav-link active' : 'nav-link'}>YouTubeキャッシュ</AppLink>
         </nav>
       </header>
 

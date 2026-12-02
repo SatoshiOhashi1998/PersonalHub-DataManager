@@ -125,12 +125,14 @@ export default function YouTubeCachePage() {
 
   function handleSearch(event) {
     event.preventDefault()
+    const nextQuery = query.trim()
+    if (page !== 1 || appliedQuery !== nextQuery) setLoading(true)
     setPage(1)
-    setLoading(true)
     setError('')
     setDetail(null)
+    setDetailLoading(false)
     setSelectedId('')
-    setAppliedQuery(query.trim())
+    setAppliedQuery(nextQuery)
   }
 
   function changePage(nextPage) {
@@ -278,7 +280,7 @@ export default function YouTubeCachePage() {
             video={detail}
             loading={detailLoading}
             error={detailError}
-            onClose={() => { setSelectedId(''); setDetail(null); setDetailError('') }}
+            onClose={() => { setSelectedId(''); setDetail(null); setDetailLoading(false); setDetailError('') }}
           />
         )}
       </div>

@@ -3,6 +3,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: '/react/DataManager/',
+  devtools: {
+    apply: 'serve',
+  },
   plugins: [react()],
   server: {
     port: 5174,

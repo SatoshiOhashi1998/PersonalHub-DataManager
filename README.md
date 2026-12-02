@@ -88,4 +88,18 @@ npm run dev
 
 ## ステータス
 
-現在はフロントエンドの初期セットアップ・画面設計を進める段階です。
+現在、YouTube動画キャッシュの一覧表示・検索・詳細表示を実装しています。
+
+### YouTubeキャッシュ
+
+- 動画・チャンネルのキャッシュ件数表示
+- 動画ID・タイトル・チャンネル名による検索
+- ページネーション付き一覧表示
+- 動画キャッシュの詳細表示
+
+利用する Flask API:
+
+- `GET /api/youtube/cache/videos`
+- `GET /api/youtube/cache/videos/<video_id>`
+
+一覧APIは `page`、`per_page`、`q` クエリパラメータに対応します。

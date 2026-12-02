@@ -146,6 +146,10 @@ export default function YouTubeCachePage() {
 
   const pagination = result?.pagination
   const summary = result?.summary
+  const sortedChannels = [...channels].sort((a, b) =>
+    Number(b.video_count) - Number(a.video_count)
+    || String(a.channel_title || '').localeCompare(String(b.channel_title || ''), 'ja')
+  )
 
   function handleSearch(event) {
     event.preventDefault()
@@ -218,7 +222,7 @@ export default function YouTubeCachePage() {
             <span>チャンネル</span>
             <select value={channelId} onChange={(event) => setChannelId(event.target.value)}>
               <option value="">すべてのチャンネル</option>
-              {channels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
+              {sortedChannels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
             </select>
           </label>
           <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>

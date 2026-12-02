@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   fetchYouTubeVideoCache,
   fetchYouTubeVideoCacheDetail,
+  fetchYouTubeCacheChannels,
 } from '../api'
 import './youtube-cache.css'
 
@@ -76,6 +77,18 @@ function VideoDetail({ video, loading, error, onClose }) {
 export default function YouTubeCachePage() {
   const [query, setQuery] = useState('')
   const [appliedQuery, setAppliedQuery] = useState('')
+  const [searchField, setSearchField] = useState('all')
+  const [channelId, setChannelId] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [sortBy, setSortBy] = useState('published_at')
+  const [sortOrder, setSortOrder] = useState('desc')
+  const [appliedFilters, setAppliedFilters] = useState({
+    searchField: 'all', channelId: '', startDate: '', endDate: '',
+    sortBy: 'published_at', sortOrder: 'desc',
+  })
+  const [channels, setChannels] = useState([])
+  const [filterError, setFilterError] = useState('')
   const [page, setPage] = useState(1)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -91,6 +104,7 @@ export default function YouTubeCachePage() {
       page,
       perPage: PAGE_SIZE,
       query: appliedQuery,
+      ...appliedFilters,
       signal: controller.signal,
     })
       .then(setResult)
@@ -102,7 +116,17 @@ export default function YouTubeCachePage() {
       })
 
     return () => controller.abort()
-  }, [page, appliedQuery])
+  }, [page, appliedQuery, appliedFilters])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchYouTubeCacheChannels({ signal: controller.signal })
+      .then(setChannels)
+      .catch((fetchError) => {
+        if (fetchError.name !== 'AbortError') setFilterError(fetchError.message)
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     if (!selectedId) return undefined
@@ -126,13 +150,19 @@ export default function YouTubeCachePage() {
   function handleSearch(event) {
     event.preventDefault()
     const nextQuery = query.trim()
-    if (page !== 1 || appliedQuery !== nextQuery) setLoading(true)
+    if (startDate && endDate && startDate > endDate) {
+      setFilterError('開始日は終了日以前の日付を指定してください。')
+      return
+    }
+    setLoading(true)
     setPage(1)
     setError('')
+    setFilterError('')
     setDetail(null)
     setDetailLoading(false)
     setSelectedId('')
     setAppliedQuery(nextQuery)
+    setAppliedFilters({ searchField, channelId, startDate, endDate, sortBy, sortOrder })
   }
 
   function changePage(nextPage) {
@@ -172,26 +202,50 @@ export default function YouTubeCachePage() {
         </article>
       </div>
 
-      <form className="cache-toolbar" onSubmit={handleSearch}>
-        <label className="cache-search">
-          <span className="sr-only">動画ID・タイトル・チャンネル名で検索</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="動画ID・タイトル・チャンネル名で検索"
-          />
-        </label>
-        <button className="primary-button" type="submit">検索</button>
-        {appliedQuery && (
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1); setLoading(true); setError('') }}
-          >
-            クリア
-          </button>
-        )}
+      <form className="cache-search-panel" onSubmit={handleSearch}>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field cache-filter-keyword">
+            <span>キーワード</span>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="動画ID・タイトル・チャンネル名など" />
+          </label>
+          <label className="cache-filter-field">
+            <span>検索対象</span>
+            <select value={searchField} onChange={(event) => setSearchField(event.target.value)}>
+              <option value="all">すべて</option><option value="video_id">動画ID</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option><option value="channel_id">チャンネルID</option>
+            </select>
+          </label>
+          <label className="cache-filter-field">
+            <span>チャンネル</span>
+            <select value={channelId} onChange={(event) => setChannelId(event.target.value)}>
+              <option value="">すべてのチャンネル</option>
+              {channels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
+            </select>
+          </label>
+          <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+          <label className="cache-filter-field"><span>公開日（終了）</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
+          <label className="cache-filter-field">
+            <span>並び替え</span>
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="published_at">公開日</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option>
+            </select>
+          </label>
+          <label className="cache-filter-field">
+            <span>順序</span>
+            <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+              <option value="desc">降順</option><option value="asc">昇順</option>
+            </select>
+          </label>
+        </div>
+        {filterError && <p className="cache-error" role="alert">{filterError}</p>}
+        <div className="cache-search-actions">
+          <button className="secondary-button" type="button" onClick={() => {
+            setQuery(''); setSearchField('all'); setChannelId(''); setStartDate(''); setEndDate('')
+            setSortBy('published_at'); setSortOrder('desc'); setAppliedQuery('')
+            setAppliedFilters({ searchField: 'all', channelId: '', startDate: '', endDate: '', sortBy: 'published_at', sortOrder: 'desc' })
+            setPage(1); setLoading(true); setError(''); setFilterError('')
+          }}>条件をリセット</button>
+          <button className="primary-button" type="submit">検索</button>
+        </div>
       </form>
 
       {error && <p className="cache-error" role="alert">{error}</p>}

@@ -14,14 +14,35 @@ async function requestJson(url, options = {}) {
   return payload.data
 }
 
-export function fetchYouTubeVideoCache({ page = 1, perPage = 30, query = '', signal } = {}) {
+export function fetchYouTubeVideoCache({
+  page = 1,
+  perPage = 30,
+  query = '',
+  searchField = 'all',
+  channelId = '',
+  startDate = '',
+  endDate = '',
+  sortBy = 'published_at',
+  sortOrder = 'desc',
+  signal,
+} = {}) {
   const params = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
+    search_field: searchField,
+    sort_by: sortBy,
+    sort_order: sortOrder,
   })
   if (query.trim()) params.set('q', query.trim())
+  if (channelId) params.set('channel_id', channelId)
+  if (startDate) params.set('start_date', startDate)
+  if (endDate) params.set('end_date', endDate)
 
   return requestJson(`${API_BASE}?${params.toString()}`, { signal })
+}
+
+export function fetchYouTubeCacheChannels({ signal } = {}) {
+  return requestJson('/api/youtube/cache/channels', { signal })
 }
 
 export function fetchYouTubeVideoCacheDetail(videoId, { signal } = {}) {

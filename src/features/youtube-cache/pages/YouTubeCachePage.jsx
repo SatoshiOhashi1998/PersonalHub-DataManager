@@ -87,9 +87,6 @@ export default function YouTubeCachePage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError('')
-
     fetchYouTubeVideoCache({
       page,
       perPage: PAGE_SIZE,
@@ -108,15 +105,9 @@ export default function YouTubeCachePage() {
   }, [page, appliedQuery])
 
   useEffect(() => {
-    if (!selectedId) {
-      setDetail(null)
-      setDetailError('')
-      return undefined
-    }
+    if (!selectedId) return undefined
 
     const controller = new AbortController()
-    setDetailLoading(true)
-    setDetailError('')
     fetchYouTubeVideoCacheDetail(selectedId, { signal: controller.signal })
       .then(setDetail)
       .catch((fetchError) => {
@@ -135,6 +126,9 @@ export default function YouTubeCachePage() {
   function handleSearch(event) {
     event.preventDefault()
     setPage(1)
+    setLoading(true)
+    setError('')
+    setDetail(null)
     setSelectedId('')
     setAppliedQuery(query.trim())
   }
@@ -142,7 +136,17 @@ export default function YouTubeCachePage() {
   function changePage(nextPage) {
     if (!pagination) return
     if (nextPage < 1 || nextPage > pagination.total_pages) return
+    setLoading(true)
+    setError('')
     setPage(nextPage)
+  }
+
+  function selectVideo(videoId) {
+    if (selectedId === videoId) return
+    setDetail(null)
+    setDetailLoading(true)
+    setDetailError('')
+    setSelectedId(videoId)
   }
 
   return (
@@ -181,7 +185,7 @@ export default function YouTubeCachePage() {
           <button
             className="secondary-button"
             type="button"
-            onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1) }}
+            onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1); setLoading(true); setError('') }}
           >
             クリア
           </button>
@@ -223,7 +227,7 @@ export default function YouTubeCachePage() {
                       <button
                         className="cache-video-button"
                         type="button"
-                        onClick={() => setSelectedId(video.video_id)}
+                        onClick={() => selectVideo(video.video_id)}
                       >
                         <img
                           src={video.thumbnail_medium || video.thumbnail_default || ''}
@@ -274,7 +278,7 @@ export default function YouTubeCachePage() {
             video={detail}
             loading={detailLoading}
             error={detailError}
-            onClose={() => setSelectedId('')}
+            onClose={() => { setSelectedId(''); setDetail(null); setDetailError('') }}
           />
         )}
       </div>

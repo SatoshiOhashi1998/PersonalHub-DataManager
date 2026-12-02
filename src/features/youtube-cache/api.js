@@ -48,3 +48,18 @@ export function fetchYouTubeCacheChannels({ signal } = {}) {
 export function fetchYouTubeVideoCacheDetail(videoId, { signal } = {}) {
   return requestJson(`${API_BASE}/${encodeURIComponent(videoId)}`, { signal })
 }
+
+export function refreshYouTubeVideoCache({ channelId, startDate, endDate }) {
+  return requestJson('/api/youtube/cache/refresh', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      channel_id: channelId,
+      start_date: startDate,
+      end_date: endDate,
+    }),
+  })
+}

@@ -46,8 +46,8 @@ function HomePage() {
       <div className="page-card-grid">
         <AppLink to="/videos" className="page-card">
           <span className="page-card-icon" aria-hidden="true">▶</span>
-          <span className="page-card-title">動画</span>
-          <span className="page-card-description">動画データを確認する</span>
+          <span className="page-card-title">YouTubeキャッシュ</span>
+          <span className="page-card-description">動画・チャンネルのキャッシュを確認する</span>
           <span className="page-card-arrow" aria-hidden="true">→</span>
         </AppLink>
       </div>

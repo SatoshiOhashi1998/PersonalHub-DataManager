@@ -3,6 +3,8 @@ import {
   fetchYouTubeVideoCache,
   fetchYouTubeVideoCacheDetail,
   fetchYouTubeCacheChannels,
+  refreshYouTubeVideoCache,
+  fetchYouTubeVideoComments,
 } from '../api'
 import './youtube-cache.css'
 
@@ -34,6 +36,33 @@ function formatDuration(seconds) {
 }
 
 function VideoDetail({ video, loading, error, onClose }) {
+  const [comments, setComments] = useState([])
+  const [commentsLoading, setCommentsLoading] = useState(false)
+  const [commentsError, setCommentsError] = useState('')
+
+  useEffect(() => {
+    if (!video?.video_id) {
+      setComments([])
+      return undefined
+    }
+
+    const controller = new AbortController()
+    setCommentsLoading(true)
+    setCommentsError('')
+    fetchYouTubeVideoComments(video.video_id, { signal: controller.signal })
+      .then(setComments)
+      .catch((fetchError) => {
+        if (fetchError.name !== 'AbortError') {
+          setCommentsError(fetchError.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCommentsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [video?.video_id])
+
   if (!video && !loading && !error) return null
 
   return (
@@ -60,14 +89,46 @@ function VideoDetail({ video, loading, error, onClose }) {
             <div><dt>公開日時</dt><dd>{formatDate(video.published_at)}</dd></div>
             <div><dt>再生時間</dt><dd>{formatDuration(video.duration)}</dd></div>
           </dl>
-          <a
-            className="youtube-watch-link"
-            href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            YouTubeで開く ↗
-          </a>
+          <div className="cache-detail-links">
+            <a
+              className="youtube-watch-link"
+              href={`http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(video.video_id)}&type=youtube`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              MyTubeで開く ↗
+            </a>
+            <a
+              className="youtube-watch-link"
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              YouTubeで開く ↗
+            </a>
+          </div>
+          <section className="cache-detail-comments" aria-label="動画コメント">
+            <h4>コメント <span>{comments.length}</span></h4>
+            {commentsLoading && <p className="cache-message">コメントを読み込んでいます...</p>}
+            {commentsError && <p className="cache-error" role="alert">{commentsError}</p>}
+            {!commentsLoading && !commentsError && comments.length === 0 && (
+              <p className="cache-comments-empty">コメントはありません。</p>
+            )}
+            {!commentsLoading && comments.length > 0 && (
+              <ul>
+                {comments.map((comment) => (
+                  <li key={comment.id}>
+                    <div className="cache-comment-meta">
+                      <strong>{comment.author || 'ゲスト'}</strong>
+                      <time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time>
+                      <span>{comment.media_type || '—'}</span>
+                    </div>
+                    <p>{comment.content}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
     </aside>
@@ -97,6 +158,15 @@ export default function YouTubeCachePage() {
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
+  const [refreshMode, setRefreshMode] = useState('select')
+  const [refreshChannelId, setRefreshChannelId] = useState('')
+  const [manualChannelId, setManualChannelId] = useState('')
+  const [refreshStartDate, setRefreshStartDate] = useState('')
+  const [refreshEndDate, setRefreshEndDate] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+  const [refreshResult, setRefreshResult] = useState(null)
+  const [cacheReload, setCacheReload] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -116,7 +186,7 @@ export default function YouTubeCachePage() {
       })
 
     return () => controller.abort()
-  }, [page, appliedQuery, appliedFilters])
+  }, [page, appliedQuery, appliedFilters, cacheReload])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -169,6 +239,54 @@ export default function YouTubeCachePage() {
     setAppliedFilters({ searchField, channelId, startDate, endDate, sortBy, sortOrder })
   }
 
+  async function handleRefresh(event) {
+    event.preventDefault()
+    const targetChannelId = refreshMode === 'select'
+      ? refreshChannelId
+      : manualChannelId.trim()
+
+    if (!targetChannelId) {
+      setRefreshError('チャンネルを指定してください。')
+      return
+    }
+    if (!/^UC[A-Za-z0-9_-]{22}$/.test(targetChannelId)) {
+      setRefreshError('有効なYouTubeチャンネルIDを入力してください。')
+      return
+    }
+    if (!refreshStartDate || !refreshEndDate) {
+      setRefreshError('取得期間の開始日と終了日を指定してください。')
+      return
+    }
+    if (refreshStartDate > refreshEndDate) {
+      setRefreshError('開始日は終了日以前の日付を指定してください。')
+      return
+    }
+
+    setRefreshing(true)
+    setRefreshError('')
+    setRefreshResult(null)
+    try {
+      const result = await refreshYouTubeVideoCache({
+        channelId: targetChannelId,
+        startDate: refreshStartDate,
+        endDate: refreshEndDate,
+      })
+      setRefreshResult(result)
+      setLoading(true)
+      setPage(1)
+      setCacheReload((value) => value + 1)
+      const updatedChannels = await fetchYouTubeCacheChannels()
+      setChannels(updatedChannels)
+      if (refreshMode === 'select' && !refreshChannelId) {
+        setRefreshChannelId(targetChannelId)
+      }
+    } catch (refreshRequestError) {
+      setRefreshError(refreshRequestError.message)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   function changePage(nextPage) {
     if (!pagination) return
     if (nextPage < 1 || nextPage > pagination.total_pages) return
@@ -205,6 +323,71 @@ export default function YouTubeCachePage() {
           <small>件</small>
         </article>
       </div>
+
+      <form className="cache-refresh-panel" onSubmit={handleRefresh}>
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>キャッシュを更新</h2>
+            <p>チャンネルと公開日を指定して、YouTube APIから動画情報を再取得します。</p>
+          </div>
+        </div>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field">
+            <span>チャンネルの指定方法</span>
+            <select value={refreshMode} onChange={(event) => setRefreshMode(event.target.value)}>
+              <option value="select">キャッシュ済みリストから選択</option>
+              <option value="manual">チャンネルIDを直接入力</option>
+            </select>
+          </label>
+          {refreshMode === 'select' ? (
+            <label className="cache-filter-field">
+              <span>チャンネル</span>
+              <select value={refreshChannelId} onChange={(event) => setRefreshChannelId(event.target.value)}>
+                <option value="">チャンネルを選択してください</option>
+                {sortedChannels.map((channel) => (
+                  <option key={channel.channel_id} value={channel.channel_id}>
+                    {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="cache-filter-field">
+              <span>YouTubeチャンネルID</span>
+              <input
+                type="text"
+                value={manualChannelId}
+                onChange={(event) => setManualChannelId(event.target.value)}
+                placeholder="UCから始まるチャンネルID"
+                autoComplete="off"
+              />
+            </label>
+          )}
+          <label className="cache-filter-field">
+            <span>取得期間（開始日）</span>
+            <input type="date" value={refreshStartDate} onChange={(event) => setRefreshStartDate(event.target.value)} />
+          </label>
+          <label className="cache-filter-field">
+            <span>取得期間（終了日）</span>
+            <input type="date" value={refreshEndDate} onChange={(event) => setRefreshEndDate(event.target.value)} />
+          </label>
+        </div>
+        <p className="cache-refresh-note">指定した日付の動画公開日時を対象にします。終了日も取得対象に含まれます。</p>
+        {refreshError && <p className="cache-error" role="alert">{refreshError}</p>}
+        {refreshResult && (
+          <div className="cache-refresh-result" role="status">
+            <strong>{refreshResult.channel_title || refreshResult.channel_id} の更新が完了しました</strong>
+            <span>取得 {refreshResult.fetched_count.toLocaleString('ja-JP')} 件</span>
+            <span>新規登録 {refreshResult.inserted_count.toLocaleString('ja-JP')} 件</span>
+            <span>更新 {refreshResult.updated_count.toLocaleString('ja-JP')} 件</span>
+          </div>
+        )}
+        <div className="cache-search-actions">
+          <button className="primary-button" type="submit" disabled={refreshing}>
+            {refreshing ? '更新中...' : 'キャッシュを更新'}
+          </button>
+        </div>
+      </form>
 
       <form className="cache-search-panel" onSubmit={handleSearch}>
         <div className="cache-filter-grid">

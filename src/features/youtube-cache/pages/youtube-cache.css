@@ -572,3 +572,97 @@
   color: var(--text-muted);
   font-size: 11px;
 }
+
+
+.cache-tags-channel-select {
+  max-width: 520px;
+  margin-bottom: 14px;
+}
+
+.cache-channel-tag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cache-channel-tag-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.cache-channel-tag {
+  color: var(--text-strong);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.cache-tag-actions,
+.cache-tag-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cache-tag-edit-form {
+  width: 100%;
+}
+
+.cache-tag-edit-form input,
+.cache-tag-add-form input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+}
+
+.cache-tag-edit-form input {
+  flex: 1;
+}
+
+.cache-tag-add-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 650px;
+  margin-top: 16px;
+}
+
+.cache-tag-add-form .cache-filter-field {
+  flex: 1;
+}
+
+.cache-tags-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .cache-channel-tag-list li,
+  .cache-tag-add-form,
+  .cache-tag-edit-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .cache-tag-actions {
+    justify-content: flex-end;
+  }
+
+  .cache-tag-add-form > button {
+    width: 100%;
+  }
+}

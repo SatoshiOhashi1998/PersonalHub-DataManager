@@ -390,6 +390,7 @@ export default function YouTubeCachePage() {
 
   async function handleRenameTag(event, oldTag) {
     event.preventDefault()
+    if (!tagChannelId) return
     const nextTag = editedTag.trim()
     if (!nextTag) {
       setTagsError('タグ名を入力してください。')
@@ -411,6 +412,7 @@ export default function YouTubeCachePage() {
   }
 
   async function handleDeleteTag(tag) {
+    if (!tagChannelId) return
     if (!window.confirm(`「${tag}」を削除しますか？`)) return
 
     setTagSaving(true)
@@ -611,9 +613,12 @@ export default function YouTubeCachePage() {
           </select>
         </label>
 
+        {!tagChannelId && (
+          <p className="cache-tags-empty">チャンネルを選択すると、登録済みタグの確認や追加・編集・削除ができます。</p>
+        )}
         {tagsLoading && <p className="cache-message">タグを読み込んでいます...</p>}
         {tagsError && <p className="cache-error" role="alert">{tagsError}</p>}
-        {!tagsLoading && tagChannelId && (
+        {tagChannelId && !tagsLoading && (
           <>
             {channelTags.length === 0 ? (
               <p className="cache-tags-empty">このチャンネルにはタグがありません。</p>
@@ -652,22 +657,23 @@ export default function YouTubeCachePage() {
                 ))}
               </ul>
             )}
-            <form className="cache-tag-add-form" onSubmit={handleAddTag}>
-              <label className="cache-filter-field">
-                <span>新しいタグ</span>
-                <input
-                  value={tagInput}
-                  onChange={(event) => setTagInput(event.target.value)}
-                  placeholder="タグ名を入力"
-                  maxLength={50}
-                />
-              </label>
-              <button className="primary-button" type="submit" disabled={tagSaving || !tagInput.trim()}>
-                {tagSaving ? '保存中...' : 'タグを追加'}
-              </button>
-            </form>
           </>
         )}
+        <form className="cache-tag-add-form" onSubmit={handleAddTag}>
+          <label className="cache-filter-field">
+            <span>新しいタグ</span>
+            <input
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
+              placeholder="タグ名を入力"
+              maxLength={50}
+              disabled={!tagChannelId || tagSaving}
+            />
+          </label>
+          <button className="primary-button" type="submit" disabled={!tagChannelId || tagSaving || !tagInput.trim()}>
+            {tagSaving ? '保存中...' : 'タグを追加'}
+          </button>
+        </form>
       </section>
 
       <form className="cache-search-panel" onSubmit={handleSearch}>

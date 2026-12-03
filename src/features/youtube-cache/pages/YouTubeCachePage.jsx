@@ -5,6 +5,7 @@ import {
   fetchYouTubeCacheChannels,
   refreshYouTubeVideoCache,
   fetchYouTubeVideoComments,
+  exportYouTubeChannelComments,
 } from '../api'
 import './youtube-cache.css'
 

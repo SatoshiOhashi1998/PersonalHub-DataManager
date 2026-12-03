@@ -6,6 +6,10 @@ import {
   refreshYouTubeVideoCache,
   fetchYouTubeVideoComments,
   exportYouTubeChannelComments,
+  fetchYouTubeChannelTags,
+  addYouTubeChannelTag,
+  renameYouTubeChannelTag,
+  deleteYouTubeChannelTag,
 } from '../api'
 import './youtube-cache.css'
 
@@ -174,6 +178,14 @@ export default function YouTubeCachePage() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const [exportResult, setExportResult] = useState(null)
+  const [tagChannelId, setTagChannelId] = useState('')
+  const [channelTags, setChannelTags] = useState([])
+  const [tagsLoading, setTagsLoading] = useState(false)
+  const [tagsError, setTagsError] = useState('')
+  const [tagInput, setTagInput] = useState('')
+  const [tagSaving, setTagSaving] = useState(false)
+  const [editingTag, setEditingTag] = useState('')
+  const [editedTag, setEditedTag] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -220,6 +232,39 @@ export default function YouTubeCachePage() {
 
     return () => controller.abort()
   }, [selectedId])
+
+  useEffect(() => {
+    // Keep the current selection when the channel list is refreshed.
+    // Do not select a channel automatically on initial load.
+    if (
+      tagChannelId
+      && channels.length > 0
+      && !channels.some((channel) => channel.channel_id === tagChannelId)
+    ) {
+      setTagChannelId('')
+    }
+  }, [tagChannelId, channels])
+
+  useEffect(() => {
+    if (!tagChannelId) {
+      setChannelTags([])
+      return undefined
+    }
+
+    const controller = new AbortController()
+    setTagsLoading(true)
+    setTagsError('')
+    fetchYouTubeChannelTags(tagChannelId, { signal: controller.signal })
+      .then((data) => setChannelTags(data.tags || []))
+      .catch((fetchError) => {
+        if (fetchError.name !== 'AbortError') setTagsError(fetchError.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTagsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [tagChannelId])
 
   const pagination = result?.pagination
   const summary = result?.summary
@@ -322,6 +367,67 @@ export default function YouTubeCachePage() {
       setExportError(requestError.message)
     } finally {
       setExporting(false)
+    }
+  }
+
+  async function handleAddTag(event) {
+    event.preventDefault()
+    const tag = tagInput.trim()
+    if (!tagChannelId || !tag) return
+
+    setTagSaving(true)
+    setTagsError('')
+    try {
+      const result = await addYouTubeChannelTag(tagChannelId, tag)
+      setChannelTags(result.tags || [])
+      setTagInput('')
+    } catch (requestError) {
+      setTagsError(requestError.message)
+    } finally {
+      setTagSaving(false)
+    }
+  }
+
+  async function handleRenameTag(event, oldTag) {
+    event.preventDefault()
+    if (!tagChannelId) return
+    const nextTag = editedTag.trim()
+    if (!nextTag) {
+      setTagsError('タグ名を入力してください。')
+      return
+    }
+
+    setTagSaving(true)
+    setTagsError('')
+    try {
+      const result = await renameYouTubeChannelTag(tagChannelId, oldTag, nextTag)
+      setChannelTags(result.tags || [])
+      setEditingTag('')
+      setEditedTag('')
+    } catch (requestError) {
+      setTagsError(requestError.message)
+    } finally {
+      setTagSaving(false)
+    }
+  }
+
+  async function handleDeleteTag(tag) {
+    if (!tagChannelId) return
+    if (!window.confirm(`「${tag}」を削除しますか？`)) return
+
+    setTagSaving(true)
+    setTagsError('')
+    try {
+      const result = await deleteYouTubeChannelTag(tagChannelId, tag)
+      setChannelTags(result.tags || [])
+      if (editingTag === tag) {
+        setEditingTag('')
+        setEditedTag('')
+      }
+    } catch (requestError) {
+      setTagsError(requestError.message)
+    } finally {
+      setTagSaving(false)
     }
   }
 
@@ -483,6 +589,92 @@ export default function YouTubeCachePage() {
           </button>
         </div>
       </form>
+
+      <section className="cache-refresh-panel cache-channel-tags-panel">
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>チャンネルタグを管理</h2>
+            <p>タグは選択したチャンネルだけに登録されます。</p>
+          </div>
+        </div>
+        <label className="cache-filter-field cache-tags-channel-select">
+          <span>チャンネル</span>
+          <select value={tagChannelId} onChange={(event) => {
+            setTagChannelId(event.target.value)
+            setEditingTag('')
+            setEditedTag('')
+          }}>
+            <option value="">チャンネルを選択してください</option>
+            {sortedChannels.map((channel) => (
+              <option key={channel.channel_id} value={channel.channel_id}>
+                {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {!tagChannelId && (
+          <p className="cache-tags-empty">チャンネルを選択すると、登録済みタグの確認や追加・編集・削除ができます。</p>
+        )}
+        {tagsLoading && <p className="cache-message">タグを読み込んでいます...</p>}
+        {tagsError && <p className="cache-error" role="alert">{tagsError}</p>}
+        {tagChannelId && !tagsLoading && (
+          <>
+            {channelTags.length === 0 ? (
+              <p className="cache-tags-empty">このチャンネルにはタグがありません。</p>
+            ) : (
+              <ul className="cache-channel-tag-list">
+                {channelTags.map((tag) => (
+                  <li key={tag}>
+                    {editingTag === tag ? (
+                      <form className="cache-tag-edit-form" onSubmit={(event) => handleRenameTag(event, tag)}>
+                        <input
+                          aria-label={`${tag}の新しい名前`}
+                          value={editedTag}
+                          onChange={(event) => setEditedTag(event.target.value)}
+                          autoFocus
+                        />
+                        <button className="primary-button" type="submit" disabled={tagSaving}>保存</button>
+                        <button className="secondary-button" type="button" onClick={() => {
+                          setEditingTag('')
+                          setEditedTag('')
+                        }}>キャンセル</button>
+                      </form>
+                    ) : (
+                      <>
+                        <span className="cache-channel-tag">{tag}</span>
+                        <div className="cache-tag-actions">
+                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => {
+                            setEditingTag(tag)
+                            setEditedTag(tag)
+                            setTagsError('')
+                          }}>編集</button>
+                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => handleDeleteTag(tag)}>削除</button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        <form className="cache-tag-add-form" onSubmit={handleAddTag}>
+          <label className="cache-filter-field">
+            <span>新しいタグ</span>
+            <input
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
+              placeholder="タグ名を入力"
+              maxLength={50}
+              disabled={!tagChannelId || tagSaving}
+            />
+          </label>
+          <button className="primary-button" type="submit" disabled={!tagChannelId || tagSaving || !tagInput.trim()}>
+            {tagSaving ? '保存中...' : 'タグを追加'}
+          </button>
+        </form>
+      </section>
 
       <form className="cache-search-panel" onSubmit={handleSearch}>
         <div className="cache-filter-grid">

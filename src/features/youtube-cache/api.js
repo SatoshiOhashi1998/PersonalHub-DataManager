@@ -22,6 +22,7 @@ export function fetchYouTubeVideoCache({
   channelId = '',
   startDate = '',
   endDate = '',
+  tag = '',
   sortBy = 'published_at',
   sortOrder = 'desc',
   signal,
@@ -37,8 +38,13 @@ export function fetchYouTubeVideoCache({
   if (channelId) params.set('channel_id', channelId)
   if (startDate) params.set('start_date', startDate)
   if (endDate) params.set('end_date', endDate)
+  if (tag) params.set('tag', tag)
 
   return requestJson(`${API_BASE}?${params.toString()}`, { signal })
+}
+
+export function fetchYouTubeCacheTags({ signal } = {}) {
+  return requestJson('/api/youtube/cache/tags', { signal })
 }
 
 export function fetchYouTubeCacheChannels({ signal } = {}) {
@@ -81,6 +87,17 @@ export function exportYouTubeChannelComments(channelId) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ channel_id: channelId }),
+  })
+}
+
+export function exportYouTubeTagComments(tag) {
+  return requestJson('/api/youtube/comments/export-by-tag', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ tag }),
   })
 }
 

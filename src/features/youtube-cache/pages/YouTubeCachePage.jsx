@@ -410,6 +410,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await addYouTubeChannelTag(tagChannelId, tag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       setTagInput('')
     } catch (requestError) {
       setTagsError(requestError.message)
@@ -432,6 +437,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await renameYouTubeChannelTag(tagChannelId, oldTag, nextTag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       setEditingTag('')
       setEditedTag('')
     } catch (requestError) {
@@ -450,6 +460,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await deleteYouTubeChannelTag(tagChannelId, tag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       if (editingTag === tag) {
         setEditingTag('')
         setEditedTag('')

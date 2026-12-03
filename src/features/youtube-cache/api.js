@@ -83,3 +83,43 @@ export function exportYouTubeChannelComments(channelId) {
     body: JSON.stringify({ channel_id: channelId }),
   })
 }
+
+export function fetchYouTubeChannelTags(channelId, { signal } = {}) {
+  return requestJson(
+    `/api/youtube/cache/channels/${encodeURIComponent(channelId)}/tags`,
+    { signal },
+  )
+}
+
+export function addYouTubeChannelTag(channelId, tag) {
+  return requestJson(
+    `/api/youtube/cache/channels/${encodeURIComponent(channelId)}/tags`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag }),
+    },
+  )
+}
+
+export function renameYouTubeChannelTag(channelId, oldTag, newTag) {
+  return requestJson(
+    `/api/youtube/cache/channels/${encodeURIComponent(channelId)}/tags`,
+    {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old_tag: oldTag, new_tag: newTag }),
+    },
+  )
+}
+
+export function deleteYouTubeChannelTag(channelId, tag) {
+  return requestJson(
+    `/api/youtube/cache/channels/${encodeURIComponent(channelId)}/tags`,
+    {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tag }),
+    },
+  )
+}

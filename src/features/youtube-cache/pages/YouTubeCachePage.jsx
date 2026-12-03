@@ -234,8 +234,14 @@ export default function YouTubeCachePage() {
   }, [selectedId])
 
   useEffect(() => {
-    if (!tagChannelId && channels.length > 0) {
-      setTagChannelId(channels[0].channel_id)
+    // Keep the current selection when the channel list is refreshed.
+    // Do not select a channel automatically on initial load.
+    if (
+      tagChannelId
+      && channels.length > 0
+      && !channels.some((channel) => channel.channel_id === tagChannelId)
+    ) {
+      setTagChannelId('')
     }
   }, [tagChannelId, channels])
 

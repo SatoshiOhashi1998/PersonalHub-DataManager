@@ -6,6 +6,7 @@ import {
   refreshYouTubeVideoCache,
   fetchYouTubeVideoComments,
   exportYouTubeChannelComments,
+  exportYouTubeTagComments,
   fetchYouTubeChannelTags,
   addYouTubeChannelTag,
   renameYouTubeChannelTag,
@@ -145,12 +146,13 @@ export default function YouTubeCachePage() {
   const [appliedQuery, setAppliedQuery] = useState('')
   const [searchField, setSearchField] = useState('all')
   const [channelId, setChannelId] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [sortBy, setSortBy] = useState('published_at')
   const [sortOrder, setSortOrder] = useState('desc')
   const [appliedFilters, setAppliedFilters] = useState({
-    searchField: 'all', channelId: '', startDate: '', endDate: '',
+    searchField: 'all', channelId: '', tag: '', startDate: '', endDate: '',
     sortBy: 'published_at', sortOrder: 'desc',
   })
   const [channels, setChannels] = useState([])
@@ -178,6 +180,10 @@ export default function YouTubeCachePage() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
   const [exportResult, setExportResult] = useState(null)
+  const [tagExportTag, setTagExportTag] = useState('')
+  const [tagExporting, setTagExporting] = useState(false)
+  const [tagExportError, setTagExportError] = useState('')
+  const [tagExportResult, setTagExportResult] = useState(null)
   const [tagChannelId, setTagChannelId] = useState('')
   const [channelTags, setChannelTags] = useState([])
   const [tagsLoading, setTagsLoading] = useState(false)
@@ -272,6 +278,9 @@ export default function YouTubeCachePage() {
     Number(b.video_count) - Number(a.video_count)
     || String(a.channel_title || '').localeCompare(String(b.channel_title || ''), 'ja')
   )
+  const availableTags = [...new Set(
+    channels.flatMap((channel) => Array.isArray(channel.tags) ? channel.tags : [])
+  )].sort((a, b) => String(a).localeCompare(String(b), 'ja'))
 
   function handleSearch(event) {
     event.preventDefault()
@@ -288,7 +297,7 @@ export default function YouTubeCachePage() {
     setDetailLoading(false)
     setSelectedId('')
     setAppliedQuery(nextQuery)
-    setAppliedFilters({ searchField, channelId, startDate, endDate, sortBy, sortOrder })
+    setAppliedFilters({ searchField, channelId, tag: tagFilter, startDate, endDate, sortBy, sortOrder })
   }
 
   async function handleRefresh(event) {
@@ -370,6 +379,27 @@ export default function YouTubeCachePage() {
     }
   }
 
+  async function handleExportTagComments(event) {
+    event.preventDefault()
+    const targetTag = tagExportTag.trim()
+    if (!targetTag) {
+      setTagExportError('タグを選択してください。')
+      return
+    }
+
+    setTagExporting(true)
+    setTagExportError('')
+    setTagExportResult(null)
+    try {
+      const result = await exportYouTubeTagComments(targetTag)
+      setTagExportResult(result)
+    } catch (requestError) {
+      setTagExportError(requestError.message)
+    } finally {
+      setTagExporting(false)
+    }
+  }
+
   async function handleAddTag(event) {
     event.preventDefault()
     const tag = tagInput.trim()
@@ -380,6 +410,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await addYouTubeChannelTag(tagChannelId, tag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       setTagInput('')
     } catch (requestError) {
       setTagsError(requestError.message)
@@ -402,6 +437,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await renameYouTubeChannelTag(tagChannelId, oldTag, nextTag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       setEditingTag('')
       setEditedTag('')
     } catch (requestError) {
@@ -420,6 +460,11 @@ export default function YouTubeCachePage() {
     try {
       const result = await deleteYouTubeChannelTag(tagChannelId, tag)
       setChannelTags(result.tags || [])
+      setChannels((current) => current.map((channel) => (
+        channel.channel_id === tagChannelId
+          ? { ...channel, tags: result.tags || [] }
+          : channel
+      )))
       if (editingTag === tag) {
         setEditingTag('')
         setEditedTag('')
@@ -590,6 +635,40 @@ export default function YouTubeCachePage() {
         </div>
       </form>
 
+      <form className="cache-refresh-panel" onSubmit={handleExportTagComments}>
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>タグ単位でコメントをMarkdown出力</h2>
+            <p>選択したタグが登録された全チャンネルのコメントを、チャンネル・動画ごとにまとめて出力します。</p>
+          </div>
+        </div>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field">
+            <span>タグ</span>
+            <select value={tagExportTag} onChange={(event) => setTagExportTag(event.target.value)}>
+              <option value="">タグを選択してください</option>
+              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRです。視聴日コメントは除外され、コメントがある動画のみ出力します。</p>
+        {tagExportError && <p className="cache-error" role="alert">{tagExportError}</p>}
+        {tagExportResult && (
+          <div className="cache-refresh-result" role="status">
+            <strong>「{tagExportResult.tag}」のコメント出力が完了しました</strong>
+            <span>対象チャンネル {tagExportResult.channel_count.toLocaleString('ja-JP')} 件</span>
+            <span>対象動画 {tagExportResult.video_count.toLocaleString('ja-JP')} 件</span>
+            <span>コメント {tagExportResult.comment_count.toLocaleString('ja-JP')} 件</span>
+            <span>出力先: {tagExportResult.file_path}</span>
+          </div>
+        )}
+        <div className="cache-search-actions">
+          <button className="primary-button" type="submit" disabled={tagExporting || !tagExportTag}>
+            {tagExporting ? '出力中...' : 'タグのコメントをMarkdown出力'}
+          </button>
+        </div>
+      </form>
+
       <section className="cache-refresh-panel cache-channel-tags-panel">
         <div className="cache-refresh-heading">
           <div>
@@ -695,6 +774,13 @@ export default function YouTubeCachePage() {
               {sortedChannels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
             </select>
           </label>
+          <label className="cache-filter-field">
+            <span>タグ</span>
+            <select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+              <option value="">すべてのタグ</option>
+              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+            </select>
+          </label>
           <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
           <label className="cache-filter-field"><span>公開日（終了）</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
           <label className="cache-filter-field">
@@ -713,9 +799,9 @@ export default function YouTubeCachePage() {
         {filterError && <p className="cache-error" role="alert">{filterError}</p>}
         <div className="cache-search-actions">
           <button className="secondary-button" type="button" onClick={() => {
-            setQuery(''); setSearchField('all'); setChannelId(''); setStartDate(''); setEndDate('')
+            setQuery(''); setSearchField('all'); setChannelId(''); setTagFilter(''); setStartDate(''); setEndDate('')
             setSortBy('published_at'); setSortOrder('desc'); setAppliedQuery('')
-            setAppliedFilters({ searchField: 'all', channelId: '', startDate: '', endDate: '', sortBy: 'published_at', sortOrder: 'desc' })
+            setAppliedFilters({ searchField: 'all', channelId: '', tag: '', startDate: '', endDate: '', sortBy: 'published_at', sortOrder: 'desc' })
             setPage(1); setLoading(true); setError(''); setFilterError('')
           }}>条件をリセット</button>
           <button className="primary-button" type="submit">検索</button>

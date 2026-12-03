@@ -234,8 +234,8 @@ export default function YouTubeCachePage() {
   }, [selectedId])
 
   useEffect(() => {
-    if (!tagChannelId && sortedChannelIds.length > 0) {
-      setTagChannelId(sortedChannelIds[0])
+    if (!tagChannelId && channels.length > 0) {
+      setTagChannelId(channels[0].channel_id)
     }
   }, [tagChannelId, channels])
 

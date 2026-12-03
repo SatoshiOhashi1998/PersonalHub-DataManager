@@ -167,6 +167,12 @@ export default function YouTubeCachePage() {
   const [refreshError, setRefreshError] = useState('')
   const [refreshResult, setRefreshResult] = useState(null)
   const [cacheReload, setCacheReload] = useState(0)
+  const [exportMode, setExportMode] = useState('select')
+  const [exportChannelId, setExportChannelId] = useState('')
+  const [manualExportChannelId, setManualExportChannelId] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [exportResult, setExportResult] = useState(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -287,6 +293,37 @@ export default function YouTubeCachePage() {
     }
   }
 
+  async function handleExportComments(event) {
+    event.preventDefault()
+    const targetChannelId = exportMode === 'select'
+      ? exportChannelId
+      : manualExportChannelId.trim()
+
+    if (!targetChannelId) {
+      setExportError('チャンネルを指定してください。')
+      return
+    }
+    if (!/^UC[A-Za-z0-9_-]{22}$/.test(targetChannelId)) {
+      setExportError('有効なYouTubeチャンネルIDを入力してください。')
+      return
+    }
+
+    setExporting(true)
+    setExportError('')
+    setExportResult(null)
+    try {
+      const result = await exportYouTubeChannelComments(targetChannelId)
+      setExportResult(result)
+      if (exportMode === 'select' && !exportChannelId) {
+        setExportChannelId(targetChannelId)
+      }
+    } catch (requestError) {
+      setExportError(requestError.message)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   function changePage(nextPage) {
     if (!pagination) return
     if (nextPage < 1 || nextPage > pagination.total_pages) return
@@ -385,6 +422,63 @@ export default function YouTubeCachePage() {
         <div className="cache-search-actions">
           <button className="primary-button" type="submit" disabled={refreshing}>
             {refreshing ? '更新中...' : 'キャッシュを更新'}
+          </button>
+        </div>
+      </form>
+
+      <form className="cache-refresh-panel" onSubmit={handleExportComments}>
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>チャンネルコメントをMarkdown出力</h2>
+            <p>選択したチャンネルの動画に紐づくPersonalHubコメントを動画ごとにまとめて出力します。</p>
+          </div>
+        </div>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field">
+            <span>チャンネルの指定方法</span>
+            <select value={exportMode} onChange={(event) => setExportMode(event.target.value)}>
+              <option value="select">キャッシュ済みリストから選択</option>
+              <option value="manual">チャンネルIDを直接入力</option>
+            </select>
+          </label>
+          {exportMode === 'select' ? (
+            <label className="cache-filter-field">
+              <span>チャンネル</span>
+              <select value={exportChannelId} onChange={(event) => setExportChannelId(event.target.value)}>
+                <option value="">チャンネルを選択してください</option>
+                {sortedChannels.map((channel) => (
+                  <option key={channel.channel_id} value={channel.channel_id}>
+                    {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="cache-filter-field">
+              <span>YouTubeチャンネルID</span>
+              <input
+                type="text"
+                value={manualExportChannelId}
+                onChange={(event) => setManualExportChannelId(event.target.value)}
+                placeholder="UCから始まるチャンネルID"
+                autoComplete="off"
+              />
+            </label>
+          )}
+        </div>
+        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRで指定します。コメントがない動画はMarkdownに含めません。</p>
+        {exportError && <p className="cache-error" role="alert">{exportError}</p>}
+        {exportResult && (
+          <div className="cache-refresh-result" role="status">
+            <strong>{exportResult.channel_title || exportResult.channel_id} の出力が完了しました</strong>
+            <span>対象動画 {exportResult.video_count.toLocaleString('ja-JP')} 件</span>
+            <span>コメント {exportResult.comment_count.toLocaleString('ja-JP')} 件</span>
+            <span>出力先: {exportResult.file_path}</span>
+          </div>
+        )}
+        <div className="cache-search-actions">
+          <button className="primary-button" type="submit" disabled={exporting}>
+            {exporting ? '出力中...' : 'コメントをMarkdown出力'}
           </button>
         </div>
       </form>

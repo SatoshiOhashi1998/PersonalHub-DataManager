@@ -71,3 +71,15 @@ export function fetchYouTubeVideoComments(videoId, { signal } = {}) {
     { signal },
   )
 }
+
+
+export function exportYouTubeChannelComments(channelId) {
+  return requestJson('/api/youtube/comments/export', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ channel_id: channelId }),
+  })
+}

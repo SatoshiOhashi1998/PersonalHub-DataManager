@@ -39,6 +39,23 @@ export function subscribeWatchLater(callback) {
   }
 }
 
+export function addWatchLaterVideo(video) {
+  if (!video?.videoId) return false
+
+  const videos = readVideos()
+  if (videos.some((item) => item.videoId === video.videoId)) return false
+
+  writeVideos([{
+    videoId: video.videoId,
+    title: video.title || 'タイトル不明',
+    channelName: video.channelName || '',
+    thumbnailUrl: video.thumbnailUrl || '',
+    videoUrl: video.videoUrl || '',
+    addedAt: new Date().toISOString(),
+  }, ...videos])
+  return true
+}
+
 export function removeWatchLaterVideo(videoId) {
   const videos = readVideos().filter((video) => video.videoId !== videoId)
   writeVideos(videos)

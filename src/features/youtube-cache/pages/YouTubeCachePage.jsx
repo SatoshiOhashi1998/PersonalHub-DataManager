@@ -12,6 +12,7 @@ import {
   renameYouTubeChannelTag,
   deleteYouTubeChannelTag,
 } from '../api'
+import { addWatchLaterVideo, getWatchLaterVideos, subscribeWatchLater } from '../../watch-later/watchLaterStorage.js'
 import './youtube-cache.css'
 
 const PAGE_SIZE = 30
@@ -45,6 +46,8 @@ function VideoDetail({ video, loading, error, onClose }) {
   const [comments, setComments] = useState([])
   const [commentsLoading, setCommentsLoading] = useState(false)
   const [commentsError, setCommentsError] = useState('')
+  const [watchLaterSaved, setWatchLaterSaved] = useState(false)
+  const [watchLaterMessage, setWatchLaterMessage] = useState('')
 
   useEffect(() => {
     if (!video?.video_id) {
@@ -68,6 +71,37 @@ function VideoDetail({ video, loading, error, onClose }) {
 
     return () => controller.abort()
   }, [video?.video_id])
+
+  useEffect(() => {
+    const syncWatchLater = () => {
+      const saved = video?.video_id
+        ? getWatchLaterVideos().some((item) => item.videoId === video.video_id)
+        : false
+      setWatchLaterSaved(saved)
+    }
+
+    syncWatchLater()
+    setWatchLaterMessage('')
+    return subscribeWatchLater(syncWatchLater)
+  }, [video?.video_id])
+
+  function handleAddToWatchLater() {
+    if (!video?.video_id) return
+
+    try {
+      const added = addWatchLaterVideo({
+        videoId: video.video_id,
+        title: video.title,
+        channelName: video.channel_title,
+        thumbnailUrl: video.thumbnail_high || video.thumbnail_medium || video.thumbnail_default || '',
+        videoUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`,
+      })
+      setWatchLaterSaved(true)
+      setWatchLaterMessage(added ? 'あとでみるに追加しました。' : 'この動画はすでにあとでみるに登録されています。')
+    } catch {
+      setWatchLaterMessage('LocalStorageへの保存に失敗しました。ブラウザの設定を確認してください。')
+    }
+  }
 
   if (!video && !loading && !error) return null
 
@@ -112,6 +146,17 @@ function VideoDetail({ video, loading, error, onClose }) {
             >
               YouTubeで開く ↗
             </a>
+          </div>
+          <div className="cache-detail-watch-later">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={handleAddToWatchLater}
+              disabled={watchLaterSaved}
+            >
+              {watchLaterSaved ? '✓ あとでみるに追加済み' : '＋ あとでみるに追加'}
+            </button>
+            {watchLaterMessage && <p className="cache-message" role="status">{watchLaterMessage}</p>}
           </div>
           <section className="cache-detail-comments" aria-label="動画コメント">
             <h4>コメント <span>{comments.length}</span></h4>

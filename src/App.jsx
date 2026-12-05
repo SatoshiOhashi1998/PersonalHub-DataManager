@@ -173,7 +173,9 @@ function App() {
 
   async function handleDelete(item) {
     const id = item.id ?? item.video_id
-    const message = ['videos', 'musics'].includes(page)\n      ? 'このレコードのDBメタデータを削除しますか？\\n実ファイルは削除されません。'\n      : 'このレコードを削除しますか？'\n    if (id == null || !window.confirm(message)) return
+    const message = ['videos', 'musics'].includes(page)
+      ? 'このレコードのDBメタデータを削除しますか？\\n実ファイルは削除されません。'\n      : 'このレコードを削除しますか？'
+    if (id == null || !window.confirm(message)) return
     try {
       await databaseApi.remove(page, id)
       setSelectedIds(current => current.filter(value => value !== String(id)))

@@ -173,7 +173,7 @@ function App() {
 
   async function handleDelete(item) {
     const id = item.id ?? item.video_id
-    if (id == null || !window.confirm('このレコードのDBメタデータを削除しますか？\n実ファイルは削除されません。')) return
+    const message = ['videos', 'musics'].includes(page)\n      ? 'このレコードのDBメタデータを削除しますか？\\n実ファイルは削除されません。'\n      : 'このレコードを削除しますか？'\n    if (id == null || !window.confirm(message)) return
     try {
       await databaseApi.remove(page, id)
       setSelectedIds(current => current.filter(value => value !== String(id)))
@@ -267,7 +267,7 @@ function App() {
             <DetailPage resource={page} id={selected} onBack={() => navigate(page)} />
           ) : (
             <section className="page-section">
-              <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
+              <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索・管理します。削除はDBメタデータのみが対象で、実ファイルは残ります。' : 'データベースのレコードを検索・管理します。'} />
               <div className="toolbar">
                 <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
                 <button className="button subtle" onClick={loadData}>↻ 更新</button>

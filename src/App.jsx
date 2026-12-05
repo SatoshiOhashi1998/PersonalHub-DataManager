@@ -77,6 +77,8 @@ function App() {
   const [selected, setSelected] = useState(null)
   const [editor, setEditor] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [selectedIds, setSelectedIds] = useState([])
+  const [deleting, setDeleting] = useState(false)
 
   const navigate = useCallback((next, id) => {
     const path = next === 'dashboard'
@@ -89,6 +91,7 @@ function App() {
 
     setPage(next)
     setSelected(id || null)
+    setSelectedIds([])
     setQuery('')
     setError('')
   }, [])
@@ -129,6 +132,7 @@ function App() {
   }, [page])
 
   useEffect(() => { loadData() }, [loadData])
+  useEffect(() => { setSelectedIds([]) }, [page])
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -169,12 +173,49 @@ function App() {
 
   async function handleDelete(item) {
     const id = item.id ?? item.video_id
-    if (id == null || !window.confirm('このレコードを削除しますか？')) return
+    if (id == null || !window.confirm('このレコードのDBメタデータを削除しますか？\n実ファイルは削除されません。')) return
     try {
       await databaseApi.remove(page, id)
+      setSelectedIds(current => current.filter(value => value !== String(id)))
       await loadData()
     } catch (err) {
       setError(err.message || '削除に失敗しました。')
+    }
+  }
+
+  function toggleSelected(id, checked) {
+    const key = String(id)
+    setSelectedIds(current => checked
+      ? (current.includes(key) ? current : [...current, key])
+      : current.filter(value => value !== key))
+  }
+
+  function toggleAllFiltered(checked) {
+    const ids = filtered.map(item => item.id ?? item.video_id).filter(id => id != null).map(String)
+    setSelectedIds(current => checked
+      ? [...new Set([...current, ...ids])]
+      : current.filter(id => !ids.includes(id)))
+  }
+
+  async function handleBulkDelete() {
+    const ids = selectedIds
+    if (!ids.length || !window.confirm(`${ids.length} 件のDBメタデータを削除しますか？\n実ファイルは削除されません。`)) return
+    setDeleting(true)
+    setError('')
+    const failed = []
+    try {
+      for (const id of ids) {
+        try {
+          await databaseApi.remove(page, id)
+        } catch {
+          failed.push(id)
+        }
+      }
+      setSelectedIds([])
+      await loadData()
+      if (failed.length) setError(`${ids.length - failed.length} 件を削除しました。削除できなかったID: ${failed.join(', ')}`)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -230,6 +271,7 @@ function App() {
               <div className="toolbar">
                 <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
                 <button className="button subtle" onClick={loadData}>↻ 更新</button>
+                {['videos', 'musics'].includes(page) && <button className="button danger" onClick={handleBulkDelete} disabled={!selectedIds.length || deleting}>{deleting ? '削除中...' : `選択した ${selectedIds.length} 件を削除`}</button>}
                 <button className="button primary toolbar-add" onClick={() => openEditor('create')}>＋ 新規登録</button>
               </div>
               {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
@@ -238,16 +280,17 @@ function App() {
                   <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
                   {filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
                     <div className="table-scroll"><table><thead><tr>
-                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
+                      {page === 'videos' || page === 'musics' ? <><th className="select-column"><input type="checkbox" aria-label="表示中の全件を選択" checked={filtered.length > 0 && filtered.every(item => selectedIds.includes(String(item.id ?? item.video_id)))} onChange={event => toggleAllFiltered(event.target.checked)} /></th><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
                       <th className="actions-heading">操作</th>
                     </tr></thead><tbody>
                       {filtered.map((item, index) => {
                         const id = item.id ?? item.video_id ?? index
                         return <tr key={id}>
+                          {page === 'videos' || page === 'musics' ? <td className="select-column"><input type="checkbox" aria-label={`${displayValue(item.original_name || item.filetitle || id)}を選択`} checked={selectedIds.includes(String(id))} onChange={event => toggleSelected(id, event.target.checked)} /></td> : null}
                           {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
                             : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
                             : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
-                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
+                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}<button className="icon-button danger" title="DBメタデータを削除（実ファイルは残ります）" onClick={() => handleDelete(item)}>×</button>}</div></td>
                         </tr>
                       })}
                     </tbody></table></div>

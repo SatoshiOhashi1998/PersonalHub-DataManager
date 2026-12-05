@@ -282,21 +282,101 @@ function App() {
                 <div className="panel table-panel">
                   <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
                   {filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
-                    <div className="table-scroll"><table><thead><tr>
-                      {page === 'videos' || page === 'musics' ? <><th className="select-column"><input type="checkbox" aria-label="表示中の全件を選択" checked={filtered.length > 0 && filtered.every(item => selectedIds.includes(String(item.id ?? item.video_id)))} onChange={event => toggleAllFiltered(event.target.checked)} /></th><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
-                      <th className="actions-heading">操作</th>
-                    </tr></thead><tbody>
-                      {filtered.map((item, index) => {
-                        const id = item.id ?? item.video_id ?? index
-                        return <tr key={id}>
-                          {page === 'videos' || page === 'musics' ? <td className="select-column"><input type="checkbox" aria-label={`${displayValue(item.original_name || item.filetitle || id)}を選択`} checked={selectedIds.includes(String(id))} onChange={event => toggleSelected(id, event.target.checked)} /></td> : null}
-                          {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
-                            : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
-                            : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
-                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}<button className="icon-button danger" title="DBメタデータを削除（実ファイルは残ります）" onClick={() => handleDelete(item)}>×</button>}</div></td>
-                        </tr>
-                      })}
-                    </tbody></table></div>
+                    <div className="table-scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            {page === 'videos' || page === 'musics' ? (
+                              <>
+                                <th className="select-column">
+                                  <input
+                                    type="checkbox"
+                                    aria-label="表示中の全件を選択"
+                                    checked={filtered.length > 0 && filtered.every(item => selectedIds.includes(String(item.id ?? item.video_id)))}
+                                    onChange={event => toggleAllFiltered(event.target.checked)}
+                                  />
+                                </th>
+                                <th>名前</th>
+                                <th>ファイル名</th>
+                                <th>フォルダ</th>
+                              </>
+                            ) : page === 'comments' ? (
+                              <>
+                                <th>コメント</th>
+                                <th>投稿者</th>
+                                <th>動画ID</th>
+                                <th>種別</th>
+                              </>
+                            ) : (
+                              <>
+                                <th>単語</th>
+                                <th>意味</th>
+                                <th>出典</th>
+                                <th>タグ</th>
+                              </>
+                            )}
+                            <th className="actions-heading">操作</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filtered.map((item, index) => {
+                            const id = item.id ?? item.video_id ?? index;
+                            return (
+                              <tr key={id}>
+                                {page === 'videos' || page === 'musics' ? (
+                                  <td className="select-column">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${displayValue(item.original_name || item.filetitle || id)}を選択`}
+                                      checked={selectedIds.includes(String(id))}
+                                      onChange={event => toggleSelected(id, event.target.checked)}
+                                    />
+                                  </td>
+                                ) : null}
+                                {page === 'videos' || page === 'musics' ? (
+                                  <>
+                                    <td>
+                                      <button className="text-link" onClick={() => navigate(page, id)}>
+                                        {displayValue(item.filetitle || item.original_name || item.new_name || item.name)}
+                                      </button>
+                                    </td>
+                                    <td>{displayValue(item.filename || item.new_name)}</td>
+                                    <td className="path-cell">{displayValue(item.dirpath || item.path)}</td>
+                                  </>
+                                ) : page === 'comments' ? (
+                                  <>
+                                    <td className="content-cell">{displayValue(item.content)}</td>
+                                    <td>{displayValue(item.author)}</td>
+                                    <td>{displayValue(item.video_id)}</td>
+                                    <td>{displayValue(item.media_type)}</td>
+                                  </>
+                                ) : (
+                                  <>
+                                    <td><strong>{displayValue(item.word)}</strong></td>
+                                    <td className="content-cell">{displayValue(item.meaning)}</td>
+                                    <td>{displayValue(item.source)}</td>
+                                    <td><span className="tag">{displayValue(item.tag)}</span></td>
+                                  </>
+                                )}
+                                <td>
+                                  <div className="row-actions">
+                                    {(page === 'videos' || page === 'musics') && (
+                                      <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>
+                                    )}
+                                    {page === 'comments' && item.video_id && (
+                                      <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>
+                                    )}
+                                    <button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>
+                                    <button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>
+                                    <button className="icon-button danger" title="DBメタデータを削除（実ファイルは残ります）" onClick={() => handleDelete(item)}>×</button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               )}

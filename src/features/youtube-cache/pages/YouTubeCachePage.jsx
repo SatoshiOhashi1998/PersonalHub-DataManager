@@ -13,6 +13,8 @@ import {
   deleteYouTubeChannelTag,
 } from '../api'
 import { addWatchLaterVideo, getWatchLaterVideos, subscribeWatchLater } from '../../watch-later/watchLaterStorage.js'
+import ChannelTagBulkEditor from '../components/ChannelTagBulkEditor'
+import FilterableSelect from '../../../shared/components/FilterableSelect'
 import './youtube-cache.css'
 
 const PAGE_SIZE = 30
@@ -568,22 +570,22 @@ export default function YouTubeCachePage() {
         <div className="cache-filter-grid">
           <label className="cache-filter-field">
             <span>チャンネルの指定方法</span>
-            <select value={refreshMode} onChange={(event) => setRefreshMode(event.target.value)}>
+            <FilterableSelect value={refreshMode} onChange={(event) => setRefreshMode(event.target.value)}>
               <option value="select">キャッシュ済みリストから選択</option>
               <option value="manual">チャンネルIDを直接入力</option>
-            </select>
+            </FilterableSelect>
           </label>
           {refreshMode === 'select' ? (
             <label className="cache-filter-field">
               <span>チャンネル</span>
-              <select value={refreshChannelId} onChange={(event) => setRefreshChannelId(event.target.value)}>
+              <FilterableSelect value={refreshChannelId} onChange={(event) => setRefreshChannelId(event.target.value)}>
                 <option value="">チャンネルを選択してください</option>
                 {sortedChannels.map((channel) => (
                   <option key={channel.channel_id} value={channel.channel_id}>
                     {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
                   </option>
                 ))}
-              </select>
+              </FilterableSelect>
             </label>
           ) : (
             <label className="cache-filter-field">
@@ -633,22 +635,22 @@ export default function YouTubeCachePage() {
         <div className="cache-filter-grid">
           <label className="cache-filter-field">
             <span>チャンネルの指定方法</span>
-            <select value={exportMode} onChange={(event) => setExportMode(event.target.value)}>
+            <FilterableSelect value={exportMode} onChange={(event) => setExportMode(event.target.value)}>
               <option value="select">キャッシュ済みリストから選択</option>
               <option value="manual">チャンネルIDを直接入力</option>
-            </select>
+            </FilterableSelect>
           </label>
           {exportMode === 'select' ? (
             <label className="cache-filter-field">
               <span>チャンネル</span>
-              <select value={exportChannelId} onChange={(event) => setExportChannelId(event.target.value)}>
+              <FilterableSelect value={exportChannelId} onChange={(event) => setExportChannelId(event.target.value)}>
                 <option value="">チャンネルを選択してください</option>
                 {sortedChannels.map((channel) => (
                   <option key={channel.channel_id} value={channel.channel_id}>
                     {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
                   </option>
                 ))}
-              </select>
+              </FilterableSelect>
             </label>
           ) : (
             <label className="cache-filter-field">
@@ -690,10 +692,10 @@ export default function YouTubeCachePage() {
         <div className="cache-filter-grid">
           <label className="cache-filter-field">
             <span>タグ</span>
-            <select value={tagExportTag} onChange={(event) => setTagExportTag(event.target.value)}>
+            <FilterableSelect value={tagExportTag} onChange={(event) => setTagExportTag(event.target.value)}>
               <option value="">タグを選択してください</option>
               {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-            </select>
+            </FilterableSelect>
           </label>
         </div>
         <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRです。視聴日コメントは除外され、コメントがある動画のみ出力します。</p>
@@ -723,7 +725,7 @@ export default function YouTubeCachePage() {
         </div>
         <label className="cache-filter-field cache-tags-channel-select">
           <span>チャンネル</span>
-          <select value={tagChannelId} onChange={(event) => {
+          <FilterableSelect value={tagChannelId} onChange={(event) => {
             setTagChannelId(event.target.value)
             setEditingTag('')
             setEditedTag('')
@@ -734,7 +736,7 @@ export default function YouTubeCachePage() {
                 {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
               </option>
             ))}
-          </select>
+          </FilterableSelect>
         </label>
 
         {!tagChannelId && (
@@ -800,6 +802,20 @@ export default function YouTubeCachePage() {
         </form>
       </section>
 
+      <ChannelTagBulkEditor
+        channels={channels}
+        onChannelsUpdated={(updates) => setChannels((current) => current.map((channel) => (
+          updates.has(channel.channel_id)
+            ? { ...channel, tags: updates.get(channel.channel_id) }
+            : channel
+        )))}
+        onSelectChannel={(selectedChannelId) => {
+          setTagChannelId(selectedChannelId)
+          setEditingTag('')
+          setEditedTag('')
+        }}
+      />
+
       <form className="cache-search-panel" onSubmit={handleSearch}>
         <div className="cache-filter-grid">
           <label className="cache-filter-field cache-filter-keyword">
@@ -808,37 +824,37 @@ export default function YouTubeCachePage() {
           </label>
           <label className="cache-filter-field">
             <span>検索対象</span>
-            <select value={searchField} onChange={(event) => setSearchField(event.target.value)}>
+            <FilterableSelect value={searchField} onChange={(event) => setSearchField(event.target.value)}>
               <option value="all">すべて</option><option value="video_id">動画ID</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option><option value="channel_id">チャンネルID</option>
-            </select>
+            </FilterableSelect>
           </label>
           <label className="cache-filter-field">
             <span>チャンネル</span>
-            <select value={channelId} onChange={(event) => setChannelId(event.target.value)}>
+            <FilterableSelect value={channelId} onChange={(event) => setChannelId(event.target.value)}>
               <option value="">すべてのチャンネル</option>
               {sortedChannels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
-            </select>
+            </FilterableSelect>
           </label>
           <label className="cache-filter-field">
             <span>タグ</span>
-            <select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+            <FilterableSelect value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
               <option value="">すべてのタグ</option>
               {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-            </select>
+            </FilterableSelect>
           </label>
           <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
           <label className="cache-filter-field"><span>公開日（終了）</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
           <label className="cache-filter-field">
             <span>並び替え</span>
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+            <FilterableSelect value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
               <option value="published_at">公開日</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option>
-            </select>
+            </FilterableSelect>
           </label>
           <label className="cache-filter-field">
             <span>順序</span>
-            <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+            <FilterableSelect value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
               <option value="desc">降順</option><option value="asc">昇順</option>
-            </select>
+            </FilterableSelect>
           </label>
         </div>
         {filterError && <p className="cache-error" role="alert">{filterError}</p>}

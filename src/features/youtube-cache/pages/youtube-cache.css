@@ -668,30 +668,96 @@
 }
 
 
-/* Searchable native selects */
-.cache-filterable-select {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+/* Integrated searchable select (Select2-style) */
+.cache-combobox {
+  position: relative;
+  width: 100%;
   min-width: 0;
 }
 
-.cache-filterable-select input {
+.cache-combobox-control {
+  position: relative;
+}
+
+.cache-combobox-control > input {
   width: 100%;
   min-width: 0;
-  min-height: 32px;
-  padding: 0 9px;
+  min-height: 40px;
+  padding: 0 36px 0 11px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--surface);
   color: var(--text-strong);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
+  cursor: text;
 }
 
-.cache-filterable-select input:focus {
-  outline: 2px solid rgba(82, 104, 216, 0.16);
+.cache-combobox-control > input:focus,
+.cache-combobox.is-open .cache-combobox-control > input {
+  outline: 3px solid rgba(82, 104, 216, 0.16);
   border-color: var(--accent);
+}
+
+.cache-combobox-control > input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cache-combobox-arrow {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.cache-combobox-options {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 260px;
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(25, 32, 56, 0.14);
+  list-style: none;
+}
+
+.cache-combobox-options li {
+  padding: 9px 10px;
+  border-radius: 5px;
+  color: var(--text-strong);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cache-combobox-options li.is-active {
+  background: var(--accent-soft);
+}
+
+.cache-combobox-options li.is-selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cache-combobox-options li.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cache-combobox-options li.cache-combobox-empty {
+  color: var(--text-muted);
+  cursor: default;
 }
 
 .cache-tag-search-field {

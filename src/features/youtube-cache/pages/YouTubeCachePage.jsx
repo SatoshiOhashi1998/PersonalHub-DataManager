@@ -720,7 +720,7 @@ export default function YouTubeCachePage() {
         <div className="cache-refresh-heading">
           <div>
             <h2>チャンネルタグを管理</h2>
-            <p>タグは選択したチャンネルだけに登録されます。</p>
+            <p>個別編集・タグ検索・複数チャンネルへの一括操作をまとめて管理できます。</p>
           </div>
         </div>
         <label className="cache-filter-field cache-tags-channel-select">
@@ -800,7 +800,6 @@ export default function YouTubeCachePage() {
             {tagSaving ? '保存中...' : 'タグを追加'}
           </button>
         </form>
-      </section>
 
       <ChannelTagBulkEditor
         channels={channels}
@@ -815,6 +814,7 @@ export default function YouTubeCachePage() {
           setEditedTag('')
         }}
       />
+      </section>
 
       <form className="cache-search-panel" onSubmit={handleSearch}>
         <div className="cache-filter-grid">

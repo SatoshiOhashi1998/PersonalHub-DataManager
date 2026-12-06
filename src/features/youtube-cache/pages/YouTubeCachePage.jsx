@@ -803,11 +803,16 @@ export default function YouTubeCachePage() {
 
       <ChannelTagBulkEditor
         channels={channels}
-        onChannelsUpdated={(updates) => setChannels((current) => current.map((channel) => (
-          updates.has(channel.channel_id)
-            ? { ...channel, tags: updates.get(channel.channel_id) }
-            : channel
-        )))}
+        onChannelsUpdated={(updates) => {
+          setChannels((current) => current.map((channel) => (
+            updates.has(channel.channel_id)
+              ? { ...channel, tags: updates.get(channel.channel_id) }
+              : channel
+          )))
+          if (updates.has(tagChannelId)) {
+            setChannelTags(updates.get(tagChannelId))
+          }
+        }}
         onSelectChannel={(selectedChannelId) => {
           setTagChannelId(selectedChannelId)
           setEditingTag('')

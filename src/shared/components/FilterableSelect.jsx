@@ -4,7 +4,7 @@ export default function FilterableSelect({ children, ...selectProps }) {
   const [query, setQuery] = useState('')
   const options = useMemo(() => Children.toArray(children).filter((child) => {
     if (!query.trim() || !child.props) return true
-    if (child.props.value === '') return true
+    if (child.props.value === '' || child.props.value === selectProps.value) return true
     const text = String(child.props.children ?? '')
     return `${text} ${child.props.value ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
   }), [children, query])

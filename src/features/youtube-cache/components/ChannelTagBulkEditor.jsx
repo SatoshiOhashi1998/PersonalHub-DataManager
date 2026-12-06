@@ -24,7 +24,7 @@ export default function ChannelTagBulkEditor({ channels, onChannelsUpdated, onSe
 
   const newTagMatchingChannels = useMemo(() => {
     const query = newTagChannelQuery.trim().toLocaleLowerCase()
-    if (!query) return channels
+    if (!query) return []
     return channels.filter((channel) =>
       `${channel.channel_title || ''} ${channel.channel_id} ${(channel.tags || []).join(' ')}`.toLocaleLowerCase().includes(query)
     )
@@ -210,6 +210,7 @@ export default function ChannelTagBulkEditor({ channels, onChannelsUpdated, onSe
           <span>チャンネルを検索</span>
           <input type="search" value={newTagChannelQuery} onChange={(event) => setNewTagChannelQuery(event.target.value)} placeholder="チャンネル名・ID・登録済みタグで検索" />
         </label>
+        {!newTagChannelQuery.trim() && <p className="cache-tags-empty">チャンネル名・ID・タグ名を入力して対象を検索してください。</p>}
         <div className="cache-tag-results-heading">
           <strong>対象候補：{newTagMatchingChannels.length} チャンネル / 選択中：{newTagChannelIds.length} チャンネル</strong>
           <button className="secondary-button" type="button" onClick={toggleAllNewTagMatching} disabled={!newTagMatchingChannels.length || busy}>{allNewTagMatchingSelected ? '候補の選択を解除' : '候補をすべて選択'}</button>

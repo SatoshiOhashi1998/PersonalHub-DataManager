@@ -134,7 +134,7 @@ function VideoDetail({ video, loading, error, onClose }) {
           <div className="cache-detail-links">
             <a
               className="youtube-watch-link"
-              href={`http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(video.video_id)}&type=youtube`}
+              href={`${window.location.origin}/react/MediaPlayer/watch?v=${encodeURIComponent(video.video_id)}&type=youtube`}
               target="_blank"
               rel="noreferrer"
             >

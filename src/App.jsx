@@ -58,7 +58,8 @@ function getCommentMediaType(mediaType) {
 
 function openMediaPlayer(id, type = 'video') {
   if (id == null || String(id).trim() === '') return
-  const url = `http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(String(id))}&type=${encodeURIComponent(type)}`
+  const mediaPlayerOrigin = `${window.location.protocol}//${window.location.hostname}:5000`
+  const url = `${mediaPlayerOrigin}/react/MediaPlayer/watch?v=${encodeURIComponent(String(id))}&type=${encodeURIComponent(type)}`
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 

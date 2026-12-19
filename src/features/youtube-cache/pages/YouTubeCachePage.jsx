@@ -625,6 +625,72 @@ export default function YouTubeCachePage() {
         </div>
       </form>
 
+      <form className="cache-search-panel" onSubmit={handleSearch}>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field cache-filter-keyword">
+            <span>キーワード</span>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="動画ID・タイトル・チャンネル名など" />
+          </label>
+          <label className="cache-filter-field">
+            <span>検索対象</span>
+            <FilterableSelect value={searchField} onChange={(event) => setSearchField(event.target.value)}>
+              <option value="all">すべて</option><option value="video_id">動画ID</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option><option value="channel_id">チャンネルID</option>
+            </FilterableSelect>
+          </label>
+          <label className="cache-filter-field">
+            <span>チャンネル</span>
+            <FilterableSelect value={channelId} onChange={(event) => setChannelId(event.target.value)}>
+              <option value="">すべてのチャンネル</option>
+              {sortedChannels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
+            </FilterableSelect>
+          </label>
+          <label className="cache-filter-field">
+            <span>タグ</span>
+            <FilterableSelect value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
+              <option value="">すべてのタグ</option>
+              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+            </FilterableSelect>
+          </label>
+          <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+          <label className="cache-filter-field"><span>公開日（終了）</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
+          <label className="cache-filter-field">
+            <span>並び替え</span>
+            <FilterableSelect value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+              <option value="published_at">公開日</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option>
+            </FilterableSelect>
+          </label>
+          <label className="cache-filter-field">
+            <span>順序</span>
+            <FilterableSelect value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+              <option value="desc">降順</option><option value="asc">昇順</option>
+            </FilterableSelect>
+          </label>
+        </div>
+        {filterError && <p className="cache-error" role="alert">{filterError}</p>}
+        <div className="cache-search-actions">
+          <button className="secondary-button" type="button" onClick={() => {
+            setQuery(''); setSearchField('all'); setChannelId(''); setTagFilter(''); setStartDate(''); setEndDate('')
+            setSortBy('published_at'); setSortOrder('desc'); setAppliedQuery('')
+            setAppliedFilters({ searchField: 'all', channelId: '', tag: '', startDate: '', endDate: '', sortBy: 'published_at', sortOrder: 'desc' })
+            setPage(1); setLoading(true); setError(''); setFilterError('')
+          }}>条件をリセット</button>
+          <button className="primary-button" type="submit">検索</button>
+        </div>
+      </form>
+
+
+
+
+
+
+
+
+
+      <details className="cache-advanced-item">
+        <summary>
+          <span>チャンネルコメントをMarkdown出力</span>
+          <small>チャンネルを指定してコメントをまとめて出力</small>
+        </summary>
       <form className="cache-refresh-panel" onSubmit={handleExportComments}>
         <div className="cache-refresh-heading">
           <div>
@@ -681,7 +747,13 @@ export default function YouTubeCachePage() {
           </button>
         </div>
       </form>
+      </details>
 
+      <details className="cache-advanced-item">
+        <summary>
+          <span>タグ単位でコメントをMarkdown出力</span>
+          <small>同じタグが付いたチャンネルのコメントをまとめて出力</small>
+        </summary>
       <form className="cache-refresh-panel" onSubmit={handleExportTagComments}>
         <div className="cache-refresh-heading">
           <div>
@@ -715,7 +787,13 @@ export default function YouTubeCachePage() {
           </button>
         </div>
       </form>
+      </details>
 
+      <details className="cache-advanced-item">
+        <summary>
+          <span>チャンネルタグを管理</span>
+          <small>タグの追加・編集・削除・一括操作</small>
+        </summary>
       <section className="cache-refresh-panel cache-channel-tags-panel">
         <div className="cache-refresh-heading">
           <div>
@@ -820,59 +898,7 @@ export default function YouTubeCachePage() {
         }}
       />
       </section>
-
-      <form className="cache-search-panel" onSubmit={handleSearch}>
-        <div className="cache-filter-grid">
-          <label className="cache-filter-field cache-filter-keyword">
-            <span>キーワード</span>
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="動画ID・タイトル・チャンネル名など" />
-          </label>
-          <label className="cache-filter-field">
-            <span>検索対象</span>
-            <FilterableSelect value={searchField} onChange={(event) => setSearchField(event.target.value)}>
-              <option value="all">すべて</option><option value="video_id">動画ID</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option><option value="channel_id">チャンネルID</option>
-            </FilterableSelect>
-          </label>
-          <label className="cache-filter-field">
-            <span>チャンネル</span>
-            <FilterableSelect value={channelId} onChange={(event) => setChannelId(event.target.value)}>
-              <option value="">すべてのチャンネル</option>
-              {sortedChannels.map((channel) => <option key={channel.channel_id} value={channel.channel_id}>{channel.channel_title} ({channel.video_count})</option>)}
-            </FilterableSelect>
-          </label>
-          <label className="cache-filter-field">
-            <span>タグ</span>
-            <FilterableSelect value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
-              <option value="">すべてのタグ</option>
-              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-            </FilterableSelect>
-          </label>
-          <label className="cache-filter-field"><span>公開日（開始）</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-          <label className="cache-filter-field"><span>公開日（終了）</span><input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
-          <label className="cache-filter-field">
-            <span>並び替え</span>
-            <FilterableSelect value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-              <option value="published_at">公開日</option><option value="title">タイトル</option><option value="channel_title">チャンネル名</option>
-            </FilterableSelect>
-          </label>
-          <label className="cache-filter-field">
-            <span>順序</span>
-            <FilterableSelect value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
-              <option value="desc">降順</option><option value="asc">昇順</option>
-            </FilterableSelect>
-          </label>
-        </div>
-        {filterError && <p className="cache-error" role="alert">{filterError}</p>}
-        <div className="cache-search-actions">
-          <button className="secondary-button" type="button" onClick={() => {
-            setQuery(''); setSearchField('all'); setChannelId(''); setTagFilter(''); setStartDate(''); setEndDate('')
-            setSortBy('published_at'); setSortOrder('desc'); setAppliedQuery('')
-            setAppliedFilters({ searchField: 'all', channelId: '', tag: '', startDate: '', endDate: '', sortBy: 'published_at', sortOrder: 'desc' })
-            setPage(1); setLoading(true); setError(''); setFilterError('')
-          }}>条件をリセット</button>
-          <button className="primary-button" type="submit">検索</button>
-        </div>
-      </form>
+      </details>
 
       {error && <p className="cache-error" role="alert">{error}</p>}
 

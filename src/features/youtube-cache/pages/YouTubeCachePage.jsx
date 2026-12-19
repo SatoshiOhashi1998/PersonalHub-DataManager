@@ -114,6 +114,220 @@ function VideoDetail({ video, loading, error, onClose }) {
         <button className="cache-icon-button" type="button" onClick={onClose} aria-label="詳細を閉じる">×</button>
       </div>
       {loading && <p className="cache-message">詳細を読み込んでいます...</p>}
+      <details className="cache-advanced-item">
+        <summary>
+          <span>チャンネルコメントをMarkdown出力</span>
+          <small>チャンネルを指定してコメントをまとめて出力</small>
+        </summary>
+              <form className="cache-refresh-panel" onSubmit={handleExportComments}>
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>チャンネルコメントをMarkdown出力</h2>
+            <p>選択したチャンネルの動画に紐づくPersonalHubコメントを動画ごとにまとめて出力します。</p>
+          </div>
+        </div>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field">
+            <span>チャンネルの指定方法</span>
+            <FilterableSelect value={exportMode} onChange={(event) => setExportMode(event.target.value)}>
+              <option value="select">キャッシュ済みリストから選択</option>
+              <option value="manual">チャンネルIDを直接入力</option>
+            </FilterableSelect>
+          </label>
+          {exportMode === 'select' ? (
+            <label className="cache-filter-field">
+              <span>チャンネル</span>
+              <FilterableSelect value={exportChannelId} onChange={(event) => setExportChannelId(event.target.value)}>
+                <option value="">チャンネルを選択してください</option>
+                {sortedChannels.map((channel) => (
+                  <option key={channel.channel_id} value={channel.channel_id}>
+                    {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
+                  </option>
+                ))}
+              </FilterableSelect>
+            </label>
+          ) : (
+            <label className="cache-filter-field">
+              <span>YouTubeチャンネルID</span>
+              <input
+                type="text"
+                value={manualExportChannelId}
+                onChange={(event) => setManualExportChannelId(event.target.value)}
+                placeholder="UCから始まるチャンネルID"
+                autoComplete="off"
+              />
+            </label>
+          )}
+        </div>
+        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRで指定します。コメントがない動画はMarkdownに含めません。</p>
+        {exportError && <p className="cache-error" role="alert">{exportError}</p>}
+        {exportResult && (
+          <div className="cache-refresh-result" role="status">
+            <strong>{exportResult.channel_title || exportResult.channel_id} の出力が完了しました</strong>
+            <span>対象動画 {exportResult.video_count.toLocaleString('ja-JP')} 件</span>
+            <span>コメント {exportResult.comment_count.toLocaleString('ja-JP')} 件</span>
+            <span>出力先: {exportResult.file_path}</span>
+          </div>
+        )}
+        <div className="cache-search-actions">
+          <button className="primary-button" type="submit" disabled={exporting}>
+            {exporting ? '出力中...' : 'コメントをMarkdown出力'}
+          </button>
+        </div>
+      </form>
+      </details>
+
+      <details className="cache-advanced-item">
+        <summary>
+          <span>タグ単位でコメントをMarkdown出力</span>
+          <small>同じタグが付いたチャンネルのコメントをまとめて出力</small>
+        </summary>
+              <form className="cache-refresh-panel" onSubmit={handleExportTagComments}>
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>タグ単位でコメントをMarkdown出力</h2>
+            <p>選択したタグが登録された全チャンネルのコメントを、チャンネル・動画ごとにまとめて出力します。</p>
+          </div>
+        </div>
+        <div className="cache-filter-grid">
+          <label className="cache-filter-field">
+            <span>タグ</span>
+            <FilterableSelect value={tagExportTag} onChange={(event) => setTagExportTag(event.target.value)}>
+              <option value="">タグを選択してください</option>
+              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+            </FilterableSelect>
+          </label>
+        </div>
+        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRです。視聴日コメントは除外され、コメントがある動画のみ出力します。</p>
+        {tagExportError && <p className="cache-error" role="alert">{tagExportError}</p>}
+        {tagExportResult && (
+          <div className="cache-refresh-result" role="status">
+            <strong>「{tagExportResult.tag}」のコメント出力が完了しました</strong>
+            <span>対象チャンネル {tagExportResult.channel_count.toLocaleString('ja-JP')} 件</span>
+            <span>対象動画 {tagExportResult.video_count.toLocaleString('ja-JP')} 件</span>
+            <span>コメント {tagExportResult.comment_count.toLocaleString('ja-JP')} 件</span>
+            <span>出力先: {tagExportResult.file_path}</span>
+          </div>
+        )}
+        <div className="cache-search-actions">
+          <button className="primary-button" type="submit" disabled={tagExporting || !tagExportTag}>
+            {tagExporting ? '出力中...' : 'タグのコメントをMarkdown出力'}
+          </button>
+        </div>
+      </form>
+      </details>
+
+      <details className="cache-advanced-item">
+        <summary>
+          <span>チャンネルタグを管理</span>
+          <small>タグの追加・編集・削除・一括操作</small>
+        </summary>
+              <section className="cache-refresh-panel cache-channel-tags-panel">
+        <div className="cache-refresh-heading">
+          <div>
+            <h2>チャンネルタグを管理</h2>
+            <p>個別編集・タグ検索・複数チャンネルへの一括操作をまとめて管理できます。</p>
+          </div>
+        </div>
+        <label className="cache-filter-field cache-tags-channel-select">
+          <span>チャンネル</span>
+          <FilterableSelect value={tagChannelId} onChange={(event) => {
+            setTagChannelId(event.target.value)
+            setEditingTag('')
+            setEditedTag('')
+          }}>
+            <option value="">チャンネルを選択してください</option>
+            {sortedChannels.map((channel) => (
+              <option key={channel.channel_id} value={channel.channel_id}>
+                {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
+              </option>
+            ))}
+          </FilterableSelect>
+        </label>
+
+        {!tagChannelId && (
+          <p className="cache-tags-empty">チャンネルを選択すると、登録済みタグの確認や追加・編集・削除ができます。</p>
+        )}
+        {tagsLoading && <p className="cache-message">タグを読み込んでいます...</p>}
+        {tagsError && <p className="cache-error" role="alert">{tagsError}</p>}
+        {tagChannelId && !tagsLoading && (
+          <>
+            {channelTags.length === 0 ? (
+              <p className="cache-tags-empty">このチャンネルにはタグがありません。</p>
+            ) : (
+              <ul className="cache-channel-tag-list">
+                {channelTags.map((tag) => (
+                  <li key={tag}>
+                    {editingTag === tag ? (
+                      <form className="cache-tag-edit-form" onSubmit={(event) => handleRenameTag(event, tag)}>
+                        <input
+                          aria-label={`${tag}の新しい名前`}
+                          value={editedTag}
+                          onChange={(event) => setEditedTag(event.target.value)}
+                          autoFocus
+                        />
+                        <button className="primary-button" type="submit" disabled={tagSaving}>保存</button>
+                        <button className="secondary-button" type="button" onClick={() => {
+                          setEditingTag('')
+                          setEditedTag('')
+                        }}>キャンセル</button>
+                      </form>
+                    ) : (
+                      <>
+                        <span className="cache-channel-tag">{tag}</span>
+                        <div className="cache-tag-actions">
+                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => {
+                            setEditingTag(tag)
+                            setEditedTag(tag)
+                            setTagsError('')
+                          }}>編集</button>
+                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => handleDeleteTag(tag)}>削除</button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        <form className="cache-tag-add-form" onSubmit={handleAddTag}>
+          <label className="cache-filter-field">
+            <span>新しいタグ</span>
+            <input
+              value={tagInput}
+              onChange={(event) => setTagInput(event.target.value)}
+              placeholder="タグ名を入力"
+              maxLength={50}
+              disabled={!tagChannelId || tagSaving}
+            />
+          </label>
+          <button className="primary-button" type="submit" disabled={!tagChannelId || tagSaving || !tagInput.trim()}>
+            {tagSaving ? '保存中...' : 'タグを追加'}
+          </button>
+        </form>
+
+      <ChannelTagBulkEditor
+        channels={channels}
+        onChannelsUpdated={(updates) => {
+          setChannels((current) => current.map((channel) => (
+            updates.has(channel.channel_id)
+              ? { ...channel, tags: updates.get(channel.channel_id) }
+              : channel
+          )))
+          if (updates.has(tagChannelId)) {
+            setChannelTags(updates.get(tagChannelId))
+          }
+        }}
+        onSelectChannel={(selectedChannelId) => {
+          setTagChannelId(selectedChannelId)
+          setEditingTag('')
+          setEditedTag('')
+        }}
+      />
+      </section>
+      </details>
+
       {error && <p className="cache-error" role="alert">{error}</p>}
       {video && (
         <>
@@ -625,202 +839,6 @@ export default function YouTubeCachePage() {
         </div>
       </form>
 
-      <form className="cache-refresh-panel" onSubmit={handleExportComments}>
-        <div className="cache-refresh-heading">
-          <div>
-            <h2>チャンネルコメントをMarkdown出力</h2>
-            <p>選択したチャンネルの動画に紐づくPersonalHubコメントを動画ごとにまとめて出力します。</p>
-          </div>
-        </div>
-        <div className="cache-filter-grid">
-          <label className="cache-filter-field">
-            <span>チャンネルの指定方法</span>
-            <FilterableSelect value={exportMode} onChange={(event) => setExportMode(event.target.value)}>
-              <option value="select">キャッシュ済みリストから選択</option>
-              <option value="manual">チャンネルIDを直接入力</option>
-            </FilterableSelect>
-          </label>
-          {exportMode === 'select' ? (
-            <label className="cache-filter-field">
-              <span>チャンネル</span>
-              <FilterableSelect value={exportChannelId} onChange={(event) => setExportChannelId(event.target.value)}>
-                <option value="">チャンネルを選択してください</option>
-                {sortedChannels.map((channel) => (
-                  <option key={channel.channel_id} value={channel.channel_id}>
-                    {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
-                  </option>
-                ))}
-              </FilterableSelect>
-            </label>
-          ) : (
-            <label className="cache-filter-field">
-              <span>YouTubeチャンネルID</span>
-              <input
-                type="text"
-                value={manualExportChannelId}
-                onChange={(event) => setManualExportChannelId(event.target.value)}
-                placeholder="UCから始まるチャンネルID"
-                autoComplete="off"
-              />
-            </label>
-          )}
-        </div>
-        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRで指定します。コメントがない動画はMarkdownに含めません。</p>
-        {exportError && <p className="cache-error" role="alert">{exportError}</p>}
-        {exportResult && (
-          <div className="cache-refresh-result" role="status">
-            <strong>{exportResult.channel_title || exportResult.channel_id} の出力が完了しました</strong>
-            <span>対象動画 {exportResult.video_count.toLocaleString('ja-JP')} 件</span>
-            <span>コメント {exportResult.comment_count.toLocaleString('ja-JP')} 件</span>
-            <span>出力先: {exportResult.file_path}</span>
-          </div>
-        )}
-        <div className="cache-search-actions">
-          <button className="primary-button" type="submit" disabled={exporting}>
-            {exporting ? '出力中...' : 'コメントをMarkdown出力'}
-          </button>
-        </div>
-      </form>
-
-      <form className="cache-refresh-panel" onSubmit={handleExportTagComments}>
-        <div className="cache-refresh-heading">
-          <div>
-            <h2>タグ単位でコメントをMarkdown出力</h2>
-            <p>選択したタグが登録された全チャンネルのコメントを、チャンネル・動画ごとにまとめて出力します。</p>
-          </div>
-        </div>
-        <div className="cache-filter-grid">
-          <label className="cache-filter-field">
-            <span>タグ</span>
-            <FilterableSelect value={tagExportTag} onChange={(event) => setTagExportTag(event.target.value)}>
-              <option value="">タグを選択してください</option>
-              {availableTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-            </FilterableSelect>
-          </label>
-        </div>
-        <p className="cache-refresh-note">出力先はPersonalHubのCHANNEL_EXPORT_DIRです。視聴日コメントは除外され、コメントがある動画のみ出力します。</p>
-        {tagExportError && <p className="cache-error" role="alert">{tagExportError}</p>}
-        {tagExportResult && (
-          <div className="cache-refresh-result" role="status">
-            <strong>「{tagExportResult.tag}」のコメント出力が完了しました</strong>
-            <span>対象チャンネル {tagExportResult.channel_count.toLocaleString('ja-JP')} 件</span>
-            <span>対象動画 {tagExportResult.video_count.toLocaleString('ja-JP')} 件</span>
-            <span>コメント {tagExportResult.comment_count.toLocaleString('ja-JP')} 件</span>
-            <span>出力先: {tagExportResult.file_path}</span>
-          </div>
-        )}
-        <div className="cache-search-actions">
-          <button className="primary-button" type="submit" disabled={tagExporting || !tagExportTag}>
-            {tagExporting ? '出力中...' : 'タグのコメントをMarkdown出力'}
-          </button>
-        </div>
-      </form>
-
-      <section className="cache-refresh-panel cache-channel-tags-panel">
-        <div className="cache-refresh-heading">
-          <div>
-            <h2>チャンネルタグを管理</h2>
-            <p>個別編集・タグ検索・複数チャンネルへの一括操作をまとめて管理できます。</p>
-          </div>
-        </div>
-        <label className="cache-filter-field cache-tags-channel-select">
-          <span>チャンネル</span>
-          <FilterableSelect value={tagChannelId} onChange={(event) => {
-            setTagChannelId(event.target.value)
-            setEditingTag('')
-            setEditedTag('')
-          }}>
-            <option value="">チャンネルを選択してください</option>
-            {sortedChannels.map((channel) => (
-              <option key={channel.channel_id} value={channel.channel_id}>
-                {channel.channel_title}（{Number(channel.video_count).toLocaleString('ja-JP')}件）
-              </option>
-            ))}
-          </FilterableSelect>
-        </label>
-
-        {!tagChannelId && (
-          <p className="cache-tags-empty">チャンネルを選択すると、登録済みタグの確認や追加・編集・削除ができます。</p>
-        )}
-        {tagsLoading && <p className="cache-message">タグを読み込んでいます...</p>}
-        {tagsError && <p className="cache-error" role="alert">{tagsError}</p>}
-        {tagChannelId && !tagsLoading && (
-          <>
-            {channelTags.length === 0 ? (
-              <p className="cache-tags-empty">このチャンネルにはタグがありません。</p>
-            ) : (
-              <ul className="cache-channel-tag-list">
-                {channelTags.map((tag) => (
-                  <li key={tag}>
-                    {editingTag === tag ? (
-                      <form className="cache-tag-edit-form" onSubmit={(event) => handleRenameTag(event, tag)}>
-                        <input
-                          aria-label={`${tag}の新しい名前`}
-                          value={editedTag}
-                          onChange={(event) => setEditedTag(event.target.value)}
-                          autoFocus
-                        />
-                        <button className="primary-button" type="submit" disabled={tagSaving}>保存</button>
-                        <button className="secondary-button" type="button" onClick={() => {
-                          setEditingTag('')
-                          setEditedTag('')
-                        }}>キャンセル</button>
-                      </form>
-                    ) : (
-                      <>
-                        <span className="cache-channel-tag">{tag}</span>
-                        <div className="cache-tag-actions">
-                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => {
-                            setEditingTag(tag)
-                            setEditedTag(tag)
-                            setTagsError('')
-                          }}>編集</button>
-                          <button className="secondary-button" type="button" disabled={tagSaving} onClick={() => handleDeleteTag(tag)}>削除</button>
-                        </div>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        <form className="cache-tag-add-form" onSubmit={handleAddTag}>
-          <label className="cache-filter-field">
-            <span>新しいタグ</span>
-            <input
-              value={tagInput}
-              onChange={(event) => setTagInput(event.target.value)}
-              placeholder="タグ名を入力"
-              maxLength={50}
-              disabled={!tagChannelId || tagSaving}
-            />
-          </label>
-          <button className="primary-button" type="submit" disabled={!tagChannelId || tagSaving || !tagInput.trim()}>
-            {tagSaving ? '保存中...' : 'タグを追加'}
-          </button>
-        </form>
-
-      <ChannelTagBulkEditor
-        channels={channels}
-        onChannelsUpdated={(updates) => {
-          setChannels((current) => current.map((channel) => (
-            updates.has(channel.channel_id)
-              ? { ...channel, tags: updates.get(channel.channel_id) }
-              : channel
-          )))
-          if (updates.has(tagChannelId)) {
-            setChannelTags(updates.get(tagChannelId))
-          }
-        }}
-        onSelectChannel={(selectedChannelId) => {
-          setTagChannelId(selectedChannelId)
-          setEditingTag('')
-          setEditedTag('')
-        }}
-      />
-      </section>
-
       <form className="cache-search-panel" onSubmit={handleSearch}>
         <div className="cache-filter-grid">
           <label className="cache-filter-field cache-filter-keyword">
@@ -873,6 +891,14 @@ export default function YouTubeCachePage() {
           <button className="primary-button" type="submit">検索</button>
         </div>
       </form>
+
+
+
+
+
+
+
+
 
       {error && <p className="cache-error" role="alert">{error}</p>}
 

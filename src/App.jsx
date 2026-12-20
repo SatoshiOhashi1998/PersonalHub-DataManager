@@ -19,6 +19,9 @@ const navItems = [
 ]
 const resourceLabels = { videos: '動画', musics: '音楽', comments: 'コメント', vocabularies: '語彙' }
 
+let watchHistoryGroupsCache = null
+const watchHistoryDetailCache = new Map()
+
 const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 function getCurrentRoute() {
@@ -407,12 +410,13 @@ function RecordDetailPage({ resource, id, onBack }) {
 }
 
 function WatchHistoryPage({ navigate }) {
-  const [groups, setGroups] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [groups, setGroups] = useState(() => watchHistoryGroupsCache || [])
+  const [loading, setLoading] = useState(() => watchHistoryGroupsCache === null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
 
   useEffect(() => {
+    if (watchHistoryGroupsCache !== null) return
     let alive = true
     async function load() {
       setLoading(true)
@@ -463,7 +467,10 @@ function WatchHistoryPage({ navigate }) {
           const dates = records.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
           return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
         }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
-        if (alive) setGroups(next)
+        if (alive) {
+          watchHistoryGroupsCache = next
+          setGroups(next)
+        }
       } catch (err) {
         if (alive) setError(err.message || '視聴履歴を取得できませんでした。')
       } finally {
@@ -509,11 +516,17 @@ function formatPublishedDate(value) {
 }
 
 function WatchHistoryDetail({ videoId, onBack }) {
-  const [video, setVideo] = useState(null)
-  const [watchDates, setWatchDates] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [videoUnavailable, setVideoUnavailable] = useState(false)
+  const cachedDetail = watchHistoryDetailCache.get(videoId)
+  const [video, setVideo] = useState(() => cachedDetail?.video || null)
+  const [watchDates, setWatchDates] = useState(() => cachedDetail?.watchDates || [])
+  const [loading, setLoading] = useState(() => !cachedDetail)
+  const [videoUnavailable, setVideoUnavailable] = useState(() => cachedDetail?.videoUnavailable || false)
+  const [commentContent, setCommentContent] = useState('')
+  const [commentSaving, setCommentSaving] = useState(false)
+  const [commentMessage, setCommentMessage] = useState('')
+  const [commentError, setCommentError] = useState('')
   useEffect(() => {
+    if (watchHistoryDetailCache.has(videoId)) return
     let alive = true
     Promise.allSettled([
       apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`),
@@ -524,10 +537,17 @@ function WatchHistoryDetail({ videoId, onBack }) {
         const payload = videoResult.value
         setVideo(payload?.data || payload?.item || payload)
       } else setVideoUnavailable(true)
+      let nextWatchDates = []
       if (commentsResult.status === 'fulfilled') {
         const comments = getItems(commentsResult.value)
-        setWatchDates(comments.filter(item => item.video_id === videoId && isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a)))
+        nextWatchDates = comments.filter(item => item.video_id === videoId && isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+        setWatchDates(nextWatchDates)
       }
+      watchHistoryDetailCache.set(videoId, {
+        video: videoResult.status === 'fulfilled' ? (videoResult.value?.data || videoResult.value?.item || videoResult.value) : null,
+        watchDates: nextWatchDates,
+        videoUnavailable: videoResult.status !== 'fulfilled',
+      })
     }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [videoId])
@@ -544,6 +564,31 @@ function WatchHistoryDetail({ videoId, onBack }) {
         </div>
       </article> : <div className="alert">{videoUnavailable ? 'YouTubeキャッシュに動画情報がありません。視聴履歴は引き続き確認できます。' : '動画情報を取得できませんでした。'}</div>}
       <section className="panel watch-history-dates"><div className="comments-group-heading"><h2>視聴日</h2><span>{watchDates.length} 回</span></div>{watchDates.length ? <ul>{watchDates.map((date, index) => <li key={`${date}-${index}`}>{date}</li>)}</ul> : <p className="comments-empty">視聴日データがありません。</p>}</section>
+      <section className="panel watch-history-comment-editor">
+        <div className="comments-group-heading"><h2>新規コメント</h2></div>
+        <form onSubmit={async event => {
+          event.preventDefault()
+          const content = commentContent.trim()
+          if (!content || commentSaving) return
+          setCommentSaving(true)
+          setCommentError('')
+          setCommentMessage('')
+          try {
+            await databaseApi.create('comments', { video_id: videoId, author: 'PersonalHub', media_type: 'youtube', content })
+            setCommentContent('')
+            setCommentMessage('コメントを登録しました。')
+          } catch (err) {
+            setCommentError(err.message || 'コメントの登録に失敗しました。')
+          } finally {
+            setCommentSaving(false)
+          }
+        }}>
+          <textarea value={commentContent} onChange={event => setCommentContent(event.target.value)} rows={4} placeholder="この動画へのコメントを入力..." required />
+          {commentError && <div className="alert error">{commentError}</div>}
+          {commentMessage && <p className="watch-history-comment-success">{commentMessage}</p>}
+          <div className="watch-history-comment-actions"><button type="submit" className="button primary" disabled={commentSaving || !commentContent.trim()}>{commentSaving ? '登録中...' : 'コメントを登録'}</button></div>
+        </form>
+      </section>
     </>}
   </section>
 }

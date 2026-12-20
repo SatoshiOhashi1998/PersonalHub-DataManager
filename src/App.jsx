@@ -409,77 +409,102 @@ function RecordDetailPage({ resource, id, onBack }) {
   </section>
 }
 
+function getLocalDateInputValue(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getDefaultWatchHistoryRange() {
+  const to = new Date()
+  const from = new Date(to)
+  from.setMonth(from.getMonth() - 1)
+  return { from: getLocalDateInputValue(from), to: getLocalDateInputValue(to) }
+}
+
 function WatchHistoryPage({ navigate }) {
-  const [groups, setGroups] = useState(() => watchHistoryGroupsCache || [])
+  const initialRange = getDefaultWatchHistoryRange()
+  const [groups, setGroups] = useState(() => watchHistoryGroupsCache?.groups || [])
   const [loading, setLoading] = useState(() => watchHistoryGroupsCache === null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [fromDate, setFromDate] = useState(initialRange.from)
+  const [toDate, setToDate] = useState(initialRange.to)
+  const [appliedRange, setAppliedRange] = useState(initialRange)
+
+  const loadHistory = useCallback(async (range, force = false) => {
+    const cacheKey = `${range.from}:${range.to}`
+    if (!force && watchHistoryGroupsCache?.key === cacheKey) {
+      setGroups(watchHistoryGroupsCache.groups)
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const commentsResponse = await databaseApi.list('comments')
+      const records = getItems(commentsResponse).filter(item => {
+        if (!isWatchHistoryComment(item.content) || !String(item.video_id || '').trim()) return false
+        const date = getWatchDate(item.content)
+        return date && date >= range.from && date <= range.to
+      })
+      const grouped = new Map()
+      records.forEach(item => {
+        const id = String(item.video_id).trim()
+        if (!grouped.has(id)) grouped.set(id, [])
+        grouped.get(id).push(item)
+      })
+
+      const videoMap = new Map()
+      const videoIds = [...grouped.keys()]
+      const batchSize = 8
+      for (let index = 0; index < videoIds.length; index += batchSize) {
+        const batch = videoIds.slice(index, index + batchSize)
+        const results = await Promise.allSettled(batch.map(videoId => {
+          const cached = watchHistoryDetailCache.get(videoId)?.video
+          return cached
+            ? Promise.resolve({ data: cached })
+            : apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`)
+        }))
+        results.forEach((result, resultIndex) => {
+          if (result.status !== 'fulfilled') return
+          const payload = result.value?.data || result.value?.item || result.value
+          const video = payload?.data || payload?.item || payload
+          if (video && typeof video === 'object') videoMap.set(batch[resultIndex], video)
+        })
+      }
+
+      const next = [...grouped.entries()].map(([videoId, watchRecords]) => {
+        const dates = watchRecords.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+        return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
+      }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
+      watchHistoryGroupsCache = { key: cacheKey, groups: next }
+      setGroups(next)
+    } catch (err) {
+      setError(err.message || '視聴履歴を取得できませんでした。')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    if (watchHistoryGroupsCache !== null) return
-    let alive = true
-    async function load() {
-      setLoading(true)
-      setError('')
-      try {
-        // 初回表示では直近3か月分の視聴記録だけを対象にする。
-        const cutoff = new Date()
-        cutoff.setMonth(cutoff.getMonth() - 3)
-        const cutoffDate = [
-          cutoff.getFullYear(),
-          String(cutoff.getMonth() + 1).padStart(2, '0'),
-          String(cutoff.getDate()).padStart(2, '0'),
-        ].join('-')
-
-        const commentsResponse = await databaseApi.list('comments')
-        const recentWatchRecords = getItems(commentsResponse).filter(item => {
-          if (!isWatchHistoryComment(item.content) || !String(item.video_id || '').trim()) return false
-          const watchDate = getWatchDate(item.content)
-          return watchDate && watchDate >= cutoffDate
-        })
-
-        const grouped = new Map()
-        recentWatchRecords.forEach(item => {
-          const id = String(item.video_id).trim()
-          if (!grouped.has(id)) grouped.set(id, [])
-          grouped.get(id).push(item)
-        })
-
-        // 全キャッシュ一覧をページング取得せず、直近3か月に視聴した動画だけ詳細取得する。
-        const videoMap = new Map()
-        const videoIds = [...grouped.keys()]
-        const batchSize = 8
-        for (let index = 0; index < videoIds.length; index += batchSize) {
-          const batch = videoIds.slice(index, index + batchSize)
-          const results = await Promise.allSettled(batch.map(videoId =>
-            apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`)
-          ))
-          results.forEach((result, resultIndex) => {
-            if (result.status !== 'fulfilled') return
-            const payload = result.value?.data || result.value?.item || result.value
-            const video = payload?.data || payload?.item || payload
-            if (video && typeof video === 'object') videoMap.set(batch[resultIndex], video)
-          })
-          if (!alive) return
-        }
-
-        const next = [...grouped.entries()].map(([videoId, records]) => {
-          const dates = records.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
-          return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
-        }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
-        if (alive) {
-          watchHistoryGroupsCache = next
-          setGroups(next)
-        }
-      } catch (err) {
-        if (alive) setError(err.message || '視聴履歴を取得できませんでした。')
-      } finally {
-        if (alive) setLoading(false)
-      }
-    }
-    load()
-    return () => { alive = false }
+    loadHistory(initialRange)
   }, [])
+
+  function handleSearch(event) {
+    event.preventDefault()
+    if (!fromDate || !toDate) {
+      setError('開始日と終了日を指定してください。')
+      return
+    }
+    if (fromDate > toDate) {
+      setError('開始日は終了日以前の日付を指定してください。')
+      return
+    }
+    const nextRange = { from: fromDate, to: toDate }
+    setAppliedRange(nextRange)
+    loadHistory(nextRange)
+  }
 
   const filtered = groups.filter(group => {
     const term = query.trim().toLowerCase()
@@ -488,13 +513,21 @@ function WatchHistoryPage({ navigate }) {
   })
 
   return <section className="page-section">
-    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description="直近3か月に視聴したYouTube動画を表示しています。" />
-    <div className="toolbar">
-      <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトル・チャンネル名で検索..." /></div>
-      <button className="button subtle" onClick={() => window.location.reload()}>↻ 更新</button>
-    </div>
+    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description={`${appliedRange.from} ～ ${appliedRange.to} の視聴履歴を表示しています。`} />
+    <form className="watch-history-search-panel panel" onSubmit={handleSearch}>
+      <div className="watch-history-date-fields">
+        <label>開始日<input type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} /></label>
+        <span>～</span>
+        <label>終了日<input type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} /></label>
+        <button className="button primary" type="submit" disabled={loading}>この期間で検索</button>
+      </div>
+      <div className="watch-history-keyword-row">
+        <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトル・チャンネル名で絞り込み..." /></div>
+        <button className="button subtle" type="button" onClick={() => loadHistory(appliedRange, true)} disabled={loading}>↻ 更新</button>
+      </div>
+    </form>
     {error && <div className="alert error">{error}</div>}
-    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">直近3か月の視聴履歴はありません。</p></div> : <div className="watch-history-list">
+    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">指定した期間の視聴履歴はありません。</p></div> : <div className="watch-history-list">
       {filtered.map(group => <article className="panel watch-history-list-card" key={group.videoId}>
         <div className="watch-history-list-thumbnail">{group.video?.thumbnail_high || group.video?.thumbnail_medium || group.video?.thumbnail_default ? <img src={group.video.thumbnail_high || group.video.thumbnail_medium || group.video.thumbnail_default} alt="" /> : <span>▶</span>}</div>
         <div className="watch-history-list-info">

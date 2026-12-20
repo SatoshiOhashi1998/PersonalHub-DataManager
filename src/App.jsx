@@ -498,39 +498,10 @@ function WatchHistoryPage({ navigate }) {
     setLoading(true)
     setError('')
     try {
-      const commentsResponse = await databaseApi.list('comments')
-      const records = getItems(commentsResponse).filter(item => {
-        if (!isWatchHistoryComment(item.content) || !String(item.video_id || '').trim()) return false
-        const date = getWatchDate(item.content)
-        return date && date >= range.from && date <= range.to
-      })
-      const grouped = new Map()
-      records.forEach(item => {
-        const id = String(item.video_id).trim()
-        if (!grouped.has(id)) grouped.set(id, [])
-        grouped.get(id).push(item)
-      })
+      const response = await databaseApi.listWatchHistory(range);
+      const payload = response?.data || response?.item || response;
+      const next = Array.isArray(payload) ? payload : []; 
 
-      const videoMap = new Map()
-      const videoIds = [...grouped.keys()]
-      const batchSize = 8
-      for (let index = 0; index < videoIds.length; index += batchSize) {
-        const batch = videoIds.slice(index, index + batchSize)
-        const results = await Promise.allSettled(batch.map(videoId => {
-          const cached = watchHistoryDetailCache.get(videoId)?.video
-          return cached
-            ? Promise.resolve({ data: cached })
-            : apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`)
-        }))
-        results.forEach((result, resultIndex) => {
-          if (result.status !== 'fulfilled') return
-          const payload = result.value?.data || result.value?.item || result.value
-          const video = payload?.data || payload?.item || payload
-          if (video && typeof video === 'object') videoMap.set(batch[resultIndex], video)
-        })
-      }
-
-      const next = [...grouped.entries()].map(([videoId, watchRecords]) => {
         const dates = watchRecords.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
         return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
       }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))

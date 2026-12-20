@@ -23,3 +23,5 @@
 .watch-history-list-actions .button{height:34px}
 .watch-history-list-actions .button.primary{margin:0}
 @media(max-width:650px){.watch-history-list-card{display:block}.watch-history-list-thumbnail{width:100%;margin-bottom:13px}.watch-history-metadata{display:grid;grid-template-columns:1fr 1fr}}
+
+.watch-history-comment-editor{margin-top:16px;padding:18px 20px}.watch-history-comment-editor form{display:grid;gap:10px}.watch-history-comment-editor textarea{box-sizing:border-box;width:100%;min-height:100px;resize:vertical;border:1px solid #e1e4ef;border-radius:8px;padding:11px 12px;font:inherit;font-size:12px;color:#343851;outline:none}.watch-history-comment-editor textarea:focus{border-color:#8579df;box-shadow:0 0 0 3px #efedff}.watch-history-comment-actions{display:flex;justify-content:flex-end}.watch-history-comment-actions .button.primary{margin:0}.watch-history-comment-success{margin:0;color:#27835f;font-size:12px}

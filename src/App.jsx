@@ -548,6 +548,8 @@ function WatchHistoryDetail({ videoId, onBack }) {
         setWatchDates(nextWatchDates)
         setComments(nextComments)
         setCommentsLoading(false)
+      } else {
+        setCommentsLoading(false)
       }
       watchHistoryDetailCache.set(videoId, {
         video: videoResult.status === 'fulfilled' ? (videoResult.value?.data || videoResult.value?.item || videoResult.value) : null,

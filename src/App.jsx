@@ -100,7 +100,6 @@ function displayValue(value) {
 function App() {
   const [page, setPage] = useState(() => getCurrentRoute().page)
   const [items, setItems] = useState([])
-  const [commentVideoTitles, setCommentVideoTitles] = useState({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -153,6 +152,7 @@ function App() {
     try {
       const response = page === 'videos' ? await mediaApi.listVideos()
         : page === 'musics' ? await mediaApi.listMusics()
+        : page === 'comments' ? await databaseApi.listWithMedia()
         : await databaseApi.list(page)
       setItems(getItems(response))
     } catch (err) {
@@ -164,69 +164,6 @@ function App() {
   }, [page])
 
   useEffect(() => { loadData() }, [loadData])
-
-  useEffect(() => {
-    if (page !== 'comments') {
-      setCommentVideoTitles({})
-      return
-    }
-
-    let cancelled = false
-    const commentsWithMedia = items.filter(item => String(item.video_id || '').trim())
-    const youtubeIds = [...new Set(commentsWithMedia
-      .filter(item => getCommentMediaType(item.media_type) === 'youtube')
-      .map(item => String(item.video_id).trim()))]
-    const videoIds = [...new Set(commentsWithMedia
-      .filter(item => getCommentMediaType(item.media_type) === 'video')
-      .map(item => String(item.video_id).trim()))]
-    const audioIds = [...new Set(commentsWithMedia
-      .filter(item => getCommentMediaType(item.media_type) === 'audio')
-      .map(item => String(item.video_id).trim()))]
-
-    if (youtubeIds.length === 0 && videoIds.length === 0 && audioIds.length === 0) {
-      setCommentVideoTitles({})
-      return
-    }
-
-    const loadTitles = async () => {
-      const nextTitles = {}
-
-      const [youtubeResults, videosResult, musicsResult] = await Promise.all([
-        Promise.allSettled(youtubeIds.map(videoId =>
-          apiClient.get('/api/youtube/cache/videos/' + encodeURIComponent(videoId))
-        )),
-        videoIds.length ? mediaApi.listVideos().then(getItems).catch(() => []) : Promise.resolve([]),
-        audioIds.length ? mediaApi.listMusics().then(getItems).catch(() => []) : Promise.resolve([]),
-      ])
-
-      youtubeResults.forEach((result, index) => {
-        if (result.status !== 'fulfilled') return
-        const payload = result.value?.data || result.value?.item || result.value
-        const video = payload?.data || payload?.item || payload
-        const title = video?.title || video?.video_title || video?.name
-        if (title) nextTitles[youtubeIds[index]] = title
-      })
-
-      const videoIdSet = new Set(videoIds)
-      videosResult.forEach(video => {
-        const id = String(video?.id ?? '').trim()
-        const title = video?.filetitle || video?.original_name || video?.new_name || video?.name
-        if (videoIdSet.has(id) && title) nextTitles[id] = title
-      })
-
-      const audioIdSet = new Set(audioIds)
-      musicsResult.forEach(music => {
-        const id = String(music?.id ?? '').trim()
-        const title = music?.filetitle || music?.original_name || music?.new_name || music?.name
-        if (audioIdSet.has(id) && title) nextTitles[id] = title
-      })
-
-      if (!cancelled) setCommentVideoTitles(nextTitles)
-    }
-
-    loadTitles()
-    return () => { cancelled = true }
-  }, [page, items])
 
   const commentGroups = useMemo(() => {
     if (page !== 'comments') return { watch: [], regular: [] }
@@ -403,7 +340,7 @@ function App() {
                         <div className="comments-group-heading"><h2>コメント一覧</h2><span>{commentGroups.regular.length} 件</span></div>
                         {filteredComments.length === 0 ? <p className="comments-empty">指定した期間のコメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>タイトル</th><th>動画ID</th><th>種別</th><th>投稿日</th><th className="actions-heading">操作</th></tr></thead><tbody>
                           {filteredComments.map(item => <tr key={item.id}>
-                            <td className="content-cell">{displayValue(item.content)}</td><td>{commentVideoTitles[String(item.video_id || "").trim()] || displayValue(item.video_id)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td><td>{getCommentDate(item) || '—'}</td>
+                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.media_title) === '—' ? displayValue(item.video_id) : displayValue(item.media_title)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td><td>{getCommentDate(item) || '—'}</td>
                             <td><div className="row-actions">{item.video_id && <button className="icon-button" title="紐づくメディアを再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate('comments', item.id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button><button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button></div></td>
                           </tr>)}
                         </tbody></table></div>}

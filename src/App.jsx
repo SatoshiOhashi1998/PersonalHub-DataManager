@@ -57,6 +57,14 @@ function isWatchHistoryComment(content) {
 function getWatchDate(content) {
   return String(content || '').match(/視聴日:\s*(\d{4}-\d{2}-\d{2})/)?.[1] || ''
 }
+function getCommentDate(item) {
+  const value = item?.created_at || item?.created || ''
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10)
+  return getLocalDateInputValue(date)
+}
+
 function formatDuration(seconds) {
   const value = Number(seconds)
   if (!Number.isFinite(value) || value < 0) return '—'
@@ -99,6 +107,10 @@ function App() {
   const [selected, setSelected] = useState(null)
   const [editor, setEditor] = useState(null)
   const [saving, setSaving] = useState(false)
+  const defaultCommentRange = getDefaultWatchHistoryRange()
+  const [commentFromDate, setCommentFromDate] = useState(defaultCommentRange.from)
+  const [commentToDate, setCommentToDate] = useState(defaultCommentRange.to)
+  const [appliedCommentRange, setAppliedCommentRange] = useState(defaultCommentRange)
 
   const navigate = useCallback((next, id) => {
     const path = next === 'dashboard'
@@ -167,7 +179,13 @@ function App() {
       records: records.sort((a, b) => getWatchDate(b.content).localeCompare(getWatchDate(a.content))),
       latestDate: records.map(record => getWatchDate(record.content)).sort().at(-1) || '',
     })).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
-    return { watch, regular: items.filter(item => !(isWatchHistoryComment(item.content) && String(item.video_id || '').trim())) }
+    const regular = items
+      .filter(item => !(isWatchHistoryComment(item.content) && String(item.video_id || '').trim()))
+      .sort((a, b) => {
+        const dateOrder = getCommentDate(b).localeCompare(getCommentDate(a))
+        return dateOrder || Number(b.id || 0) - Number(a.id || 0)
+      })
+    return { watch, regular }
   }, [items, page])
 
   const filtered = useMemo(() => {
@@ -175,6 +193,15 @@ function App() {
     if (!term) return items
     return items.filter(item => Object.values(item).some(value => displayValue(value).toLowerCase().includes(term)))
   }, [items, query])
+
+  const filteredComments = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return commentGroups.regular.filter(item => {
+      const date = getCommentDate(item)
+      if (!date || date < appliedCommentRange.from || date > appliedCommentRange.to) return false
+      return !term || Object.values(item).some(value => displayValue(value).toLowerCase().includes(term))
+    })
+  }, [commentGroups.regular, query, appliedCommentRange])
 
   const title = navItems.find(item => item.id === page)?.label || 'データ詳細'
 
@@ -269,22 +296,50 @@ function App() {
           ) : (
             <section className="page-section">
               <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
-              <div className="toolbar">
-                <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
-                <button className="button subtle" onClick={loadData}>↻ 更新</button>
-                <button className="button primary toolbar-add" onClick={() => openEditor('create')}>＋ 新規登録</button>
-              </div>
+              {page === 'comments' ? (
+                <form className="watch-history-search-panel panel" onSubmit={event => {
+                  event.preventDefault()
+                  if (!commentFromDate || !commentToDate) {
+                    setError('開始日と終了日を指定してください。')
+                    return
+                  }
+                  if (commentFromDate > commentToDate) {
+                    setError('開始日は終了日以前の日付を指定してください。')
+                    return
+                  }
+                  setError('')
+                  setAppliedCommentRange({ from: commentFromDate, to: commentToDate })
+                }}>
+                  <div className="watch-history-date-fields">
+                    <label>開始日<input type="date" value={commentFromDate} max={commentToDate || undefined} onChange={event => setCommentFromDate(event.target.value)} /></label>
+                    <span>～</span>
+                    <label>終了日<input type="date" value={commentToDate} min={commentFromDate || undefined} onChange={event => setCommentToDate(event.target.value)} /></label>
+                    <button className="button primary" type="submit">この期間で検索</button>
+                  </div>
+                  <div className="watch-history-keyword-row">
+                    <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="コメント・投稿者・動画IDなどで検索..." /></div>
+                    <button className="button subtle" type="button" onClick={loadData}>↻ 更新</button>
+                    <button className="button primary toolbar-add" type="button" onClick={() => openEditor('create')}>＋ 新規登録</button>
+                  </div>
+                </form>
+              ) : (
+                <div className="toolbar">
+                  <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
+                  <button className="button subtle" onClick={loadData}>↻ 更新</button>
+                  <button className="button primary toolbar-add" onClick={() => openEditor('create')}>＋ 新規登録</button>
+                </div>
+              )}
               {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
               {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
                 <div className="panel table-panel">
-                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{page === 'comments' ? commentGroups.regular.length : filtered.length} 件</span></div>
+                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{page === 'comments' ? filteredComments.length : filtered.length} 件</span></div>
                   {page === 'comments' ? (
                     <div className="comments-sections">
                       <section className="comments-group">
                         <div className="comments-group-heading"><h2>コメント一覧</h2><span>{commentGroups.regular.length} 件</span></div>
-                        {commentGroups.regular.length === 0 ? <p className="comments-empty">コメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th className="actions-heading">操作</th></tr></thead><tbody>
-                          {commentGroups.regular.filter(item => !query.trim() || Object.values(item).some(value => displayValue(value).toLowerCase().includes(query.trim().toLowerCase()))).map(item => <tr key={item.id}>
-                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td>
+                        {filteredComments.length === 0 ? <p className="comments-empty">指定した期間のコメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th>投稿日</th><th className="actions-heading">操作</th></tr></thead><tbody>
+                          {filteredComments.map(item => <tr key={item.id}>
+                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td><td>{getCommentDate(item) || '—'}</td>
                             <td><div className="row-actions">{item.video_id && <button className="icon-button" title="紐づくメディアを再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate('comments', item.id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button><button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button></div></td>
                           </tr>)}
                         </tbody></table></div>}

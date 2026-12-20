@@ -295,7 +295,7 @@ function App() {
             <DetailPage resource={page} id={selected} onBack={() => navigate(page)} />
           ) : (
             <section className="page-section">
-              <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
+              <PageHeading eyebrow="LIBRARY" title={title} description={page === 'comments' ? '直近1か月のコメントを新しい順に表示します。期間やキーワードで絞り込めます。' : page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
               {page === 'comments' ? (
                 <form className="watch-history-search-panel panel" onSubmit={event => {
                   event.preventDefault()

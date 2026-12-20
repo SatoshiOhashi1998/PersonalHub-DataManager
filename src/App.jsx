@@ -47,13 +47,12 @@ function getItems(data) {
   return []
 }
 function isWatchHistoryComment(content) {
-  return /^視聴日:\\s*\\d{4}-\\d{2}-\\d{2}$/.test(String(content || '').trim())
+  return /視聴日:\s*\d{4}-\d{2}-\d{2}/.test(String(content || ''))
 }
 
 function getWatchDate(content) {
-  return String(content || '').trim().match(/^視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})$/)?.[1] || ''
+  return String(content || '').match(/視聴日:\s*(\d{4}-\d{2}-\d{2})/)?.[1] || ''
 }
-
 function formatDuration(seconds) {
   const value = Number(seconds)
   if (!Number.isFinite(value) || value < 0) return '—'

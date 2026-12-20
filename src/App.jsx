@@ -418,25 +418,46 @@ function WatchHistoryPage({ navigate }) {
       setLoading(true)
       setError('')
       try {
+        // 初回表示では直近3か月分の視聴記録だけを対象にする。
+        const cutoff = new Date()
+        cutoff.setMonth(cutoff.getMonth() - 3)
+        const cutoffDate = [
+          cutoff.getFullYear(),
+          String(cutoff.getMonth() + 1).padStart(2, '0'),
+          String(cutoff.getDate()).padStart(2, '0'),
+        ].join('-')
+
         const commentsResponse = await databaseApi.list('comments')
-        const comments = getItems(commentsResponse).filter(item => isWatchHistoryComment(item.content) && String(item.video_id || '').trim())
+        const recentWatchRecords = getItems(commentsResponse).filter(item => {
+          if (!isWatchHistoryComment(item.content) || !String(item.video_id || '').trim()) return false
+          const watchDate = getWatchDate(item.content)
+          return watchDate && watchDate >= cutoffDate
+        })
+
         const grouped = new Map()
-        comments.forEach(item => {
+        recentWatchRecords.forEach(item => {
           const id = String(item.video_id).trim()
           if (!grouped.has(id)) grouped.set(id, [])
           grouped.get(id).push(item)
         })
 
+        // 全キャッシュ一覧をページング取得せず、直近3か月に視聴した動画だけ詳細取得する。
         const videoMap = new Map()
-        let page = 1
-        let totalPages = 1
-        do {
-          const response = await apiClient.get(`/api/youtube/cache/videos?page=${page}&per_page=100`)
-          const payload = response?.data || response?.item || response
-          getItems(payload).forEach(video => videoMap.set(String(video.video_id || video.id || ''), video))
-          totalPages = Number(payload?.pagination?.total_pages || 1)
-          page += 1
-        } while (page <= totalPages)
+        const videoIds = [...grouped.keys()]
+        const batchSize = 8
+        for (let index = 0; index < videoIds.length; index += batchSize) {
+          const batch = videoIds.slice(index, index + batchSize)
+          const results = await Promise.allSettled(batch.map(videoId =>
+            apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`)
+          ))
+          results.forEach((result, resultIndex) => {
+            if (result.status !== 'fulfilled') return
+            const payload = result.value?.data || result.value?.item || result.value
+            const video = payload?.data || payload?.item || payload
+            if (video && typeof video === 'object') videoMap.set(batch[resultIndex], video)
+          })
+          if (!alive) return
+        }
 
         const next = [...grouped.entries()].map(([videoId, records]) => {
           const dates = records.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
@@ -460,13 +481,13 @@ function WatchHistoryPage({ navigate }) {
   })
 
   return <section className="page-section">
-    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description="視聴したYouTube動画と視聴日を確認できます。" />
+    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description="直近3か月に視聴したYouTube動画を表示しています。" />
     <div className="toolbar">
       <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトル・チャンネル名で検索..." /></div>
       <button className="button subtle" onClick={() => window.location.reload()}>↻ 更新</button>
     </div>
     {error && <div className="alert error">{error}</div>}
-    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">視聴履歴はありません。</p></div> : <div className="watch-history-list">
+    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">直近3か月の視聴履歴はありません。</p></div> : <div className="watch-history-list">
       {filtered.map(group => <article className="panel watch-history-list-card" key={group.videoId}>
         <div className="watch-history-list-thumbnail">{group.video?.thumbnail_high || group.video?.thumbnail_medium || group.video?.thumbnail_default ? <img src={group.video.thumbnail_high || group.video.thumbnail_medium || group.video.thumbnail_default} alt="" /> : <span>▶</span>}</div>
         <div className="watch-history-list-info">

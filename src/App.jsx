@@ -172,28 +172,56 @@ function App() {
     }
 
     let cancelled = false
-    // media_type の値が youtube 以外（video / 未設定など）でも、
-    // video_id があればYouTubeキャッシュからタイトル取得を試みる。
-    const videoIds = [...new Set(items
-      .filter(item => String(item.video_id || '').trim())
+    const commentsWithMedia = items.filter(item => String(item.video_id || '').trim())
+    const youtubeIds = [...new Set(commentsWithMedia
+      .filter(item => getCommentMediaType(item.media_type) === 'youtube')
+      .map(item => String(item.video_id).trim()))]
+    const videoIds = [...new Set(commentsWithMedia
+      .filter(item => getCommentMediaType(item.media_type) === 'video')
+      .map(item => String(item.video_id).trim()))]
+    const audioIds = [...new Set(commentsWithMedia
+      .filter(item => getCommentMediaType(item.media_type) === 'audio')
       .map(item => String(item.video_id).trim()))]
 
-    if (videoIds.length === 0) {
+    if (youtubeIds.length === 0 && videoIds.length === 0 && audioIds.length === 0) {
       setCommentVideoTitles({})
       return
     }
 
     const loadTitles = async () => {
-      const entries = await Promise.all(videoIds.map(async videoId => {
-        try {
-          const response = await apiClient.get('/api/youtube/cache/videos/' + encodeURIComponent(videoId))
-          const video = response?.data?.data || response?.data?.item || response?.data || response?.item || response
-          return [videoId, video?.title || video?.video_title || video?.name || '']
-        } catch {
-          return [videoId, '']
-        }
-      }))
-      if (!cancelled) setCommentVideoTitles(Object.fromEntries(entries))
+      const nextTitles = {}
+
+      const [youtubeResults, videosResult, musicsResult] = await Promise.all([
+        Promise.allSettled(youtubeIds.map(videoId =>
+          apiClient.get('/api/youtube/cache/videos/' + encodeURIComponent(videoId))
+        )),
+        videoIds.length ? mediaApi.listVideos().then(getItems).catch(() => []) : Promise.resolve([]),
+        audioIds.length ? mediaApi.listMusics().then(getItems).catch(() => []) : Promise.resolve([]),
+      ])
+
+      youtubeResults.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return
+        const payload = result.value?.data || result.value?.item || result.value
+        const video = payload?.data || payload?.item || payload
+        const title = video?.title || video?.video_title || video?.name
+        if (title) nextTitles[youtubeIds[index]] = title
+      })
+
+      const videoIdSet = new Set(videoIds)
+      videosResult.forEach(video => {
+        const id = String(video?.id ?? '').trim()
+        const title = video?.filetitle || video?.original_name || video?.new_name || video?.name
+        if (videoIdSet.has(id) && title) nextTitles[id] = title
+      })
+
+      const audioIdSet = new Set(audioIds)
+      musicsResult.forEach(music => {
+        const id = String(music?.id ?? '').trim()
+        const title = music?.filetitle || music?.original_name || music?.new_name || music?.name
+        if (audioIdSet.has(id) && title) nextTitles[id] = title
+      })
+
+      if (!cancelled) setCommentVideoTitles(nextTitles)
     }
 
     loadTitles()

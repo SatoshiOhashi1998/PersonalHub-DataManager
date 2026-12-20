@@ -77,9 +77,9 @@ function formatDuration(seconds) {
 function getCommentMediaType(mediaType) {
   const type = String(mediaType || 'video').trim().toLowerCase()
 
-  if (type === 'audio' || type === 'music') return 'audio'
-  if (type === 'youtube') return 'youtube'
-  if (type === 'video') return 'video'
+  if (type.includes('youtube')) return 'youtube'
+  if (type.includes('audio') || type.includes('music')) return 'audio'
+  if (type.includes('video')) return 'video'
 
   // 未知の値や空欄は、コメントの既定メディア種別に合わせて video とする。
   return 'video'

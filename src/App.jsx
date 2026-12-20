@@ -274,7 +274,7 @@ function App() {
               {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
               {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
                 <div className="panel table-panel">
-                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
+                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{page === 'comments' ? commentGroups.regular.length : filtered.length} 件</span></div>
                   {page === 'comments' ? (
                     <div className="comments-sections">
                       <section className="comments-group">

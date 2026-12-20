@@ -397,9 +397,11 @@ function Dashboard({ navigate }) {
 }
 
 function DetailPage({ resource, id, onBack }) {
-  if (resource === 'comments' && id.startsWith('watch:')) {
-    return <WatchHistoryDetail videoId={id.slice(6)} onBack={onBack} />
-  }
+  if (resource === 'comments' && id.startsWith('watch:')) return <WatchHistoryDetail videoId={id.slice(6)} onBack={onBack} />
+  return <RecordDetailPage resource={resource} id={id} onBack={onBack} />
+}
+
+function RecordDetailPage({ resource, id, onBack }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {

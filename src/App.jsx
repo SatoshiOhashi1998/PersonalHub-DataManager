@@ -151,7 +151,7 @@ function App() {
 
   const commentGroups = useMemo(() => {
     if (page !== 'comments') return { watch: [], regular: [] }
-    const watchRecords = items.filter(item => isWatchHistoryComment(item.content))
+    const watchRecords = items.filter(item => isWatchHistoryComment(item.content) && String(item.video_id || '').trim())
     const grouped = new Map()
     watchRecords.forEach(item => {
       const videoId = String(item.video_id || '').trim()
@@ -164,7 +164,7 @@ function App() {
       records: records.sort((a, b) => getWatchDate(b.content).localeCompare(getWatchDate(a.content))),
       latestDate: records.map(record => getWatchDate(record.content)).sort().at(-1) || '',
     })).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
-    return { watch, regular: items.filter(item => !isWatchHistoryComment(item.content)) }
+    return { watch, regular: items.filter(item => !(isWatchHistoryComment(item.content) && String(item.video_id || '').trim())) }
   }, [items, page])
 
   const filtered = useMemo(() => {

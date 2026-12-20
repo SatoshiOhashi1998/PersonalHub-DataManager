@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { databaseApi } from './api/databaseApi'
 import { mediaApi } from './api/mediaApi'
+import { apiClient } from './api/client'
 import YouTubeCachePage from './features/youtube-cache/pages/YouTubeCachePage.jsx'
 import WatchLaterPage from './features/watch-later/pages/WatchLaterPage.jsx'
 import './App.css'
@@ -45,6 +46,23 @@ function getItems(data) {
   if (Array.isArray(data?.data)) return data.data
   return []
 }
+function isWatchHistoryComment(content) {
+  return /^視聴日:\\s*\\d{4}-\\d{2}-\\d{2}$/.test(String(content || '').trim())
+}
+
+function getWatchDate(content) {
+  return String(content || '').trim().match(/^視聴日:\\s*(\\d{4}-\\d{2}-\\d{2})$/)?.[1] || ''
+}
+
+function formatDuration(seconds) {
+  const value = Number(seconds)
+  if (!Number.isFinite(value) || value < 0) return '—'
+  const hours = Math.floor(value / 3600)
+  const minutes = Math.floor((value % 3600) / 60)
+  const remaining = Math.floor(value % 60)
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}` : `${minutes}:${String(remaining).padStart(2, '0')}`
+}
+
 function getCommentMediaType(mediaType) {
   const type = String(mediaType || 'video').trim().toLowerCase()
 
@@ -130,6 +148,24 @@ function App() {
   }, [page])
 
   useEffect(() => { loadData() }, [loadData])
+
+  const commentGroups = useMemo(() => {
+    if (page !== 'comments') return { watch: [], regular: [] }
+    const watchRecords = items.filter(item => isWatchHistoryComment(item.content))
+    const grouped = new Map()
+    watchRecords.forEach(item => {
+      const videoId = String(item.video_id || '').trim()
+      if (!videoId) return
+      if (!grouped.has(videoId)) grouped.set(videoId, [])
+      grouped.get(videoId).push(item)
+    })
+    const watch = [...grouped.entries()].map(([videoId, records]) => ({
+      video_id: videoId,
+      records: records.sort((a, b) => getWatchDate(b.content).localeCompare(getWatchDate(a.content))),
+      latestDate: records.map(record => getWatchDate(record.content)).sort().at(-1) || '',
+    })).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
+    return { watch, regular: items.filter(item => !isWatchHistoryComment(item.content)) }
+  }, [items, page])
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -237,18 +273,39 @@ function App() {
               {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
                 <div className="panel table-panel">
                   <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{filtered.length} 件</span></div>
-                  {filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
+                  {page === 'comments' ? (
+                    <div className="comments-sections">
+                      <section className="comments-group">
+                        <div className="comments-group-heading"><h2>視聴履歴</h2><span>{commentGroups.watch.length} 本</span></div>
+                        {commentGroups.watch.length === 0 ? <p className="comments-empty">視聴履歴はありません。</p> : <div className="table-scroll"><table><thead><tr><th>動画ID</th><th>視聴回数</th><th>最終視聴日</th><th className="actions-heading">操作</th></tr></thead><tbody>
+                          {commentGroups.watch.filter(group => !query.trim() || group.video_id.toLowerCase().includes(query.trim().toLowerCase())).map(group => <tr key={group.video_id}>
+                            <td><button className="text-link" onClick={() => navigate('comments', `watch:${group.video_id}`)}>{group.video_id}</button></td>
+                            <td>{group.records.length} 回</td><td>{group.latestDate || '—'}</td>
+                            <td><div className="row-actions"><button className="icon-button" title="動画を再生" onClick={() => openMediaPlayer(group.video_id, 'youtube')}>▶</button><button className="icon-button" title="視聴履歴の詳細" onClick={() => navigate('comments', `watch:${group.video_id}`)}>↗</button></div></td>
+                          </tr>)}
+                        </tbody></table></div>}
+                      </section>
+                      <section className="comments-group">
+                        <div className="comments-group-heading"><h2>通常コメント</h2><span>{commentGroups.regular.length} 件</span></div>
+                        {commentGroups.regular.length === 0 ? <p className="comments-empty">通常コメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th className="actions-heading">操作</th></tr></thead><tbody>
+                          {commentGroups.regular.filter(item => !query.trim() || Object.values(item).some(value => displayValue(value).toLowerCase().includes(query.trim().toLowerCase()))).map(item => <tr key={item.id}>
+                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td>
+                            <td><div className="row-actions">{item.video_id && <button className="icon-button" title="紐づくメディアを再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate('comments', item.id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button><button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button></div></td>
+                          </tr>)}
+                        </tbody></table></div>}
+                      </section>
+                    </div>
+                  ) : filtered.length === 0 ? <div className="empty-state"><div className="empty-icon">⌕</div><strong>データがありません</strong><p>API接続、または検索条件を確認してください。</p></div> : (
                     <div className="table-scroll"><table><thead><tr>
-                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : page === 'comments' ? <><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
+                      {page === 'videos' || page === 'musics' ? <><th>名前</th><th>ファイル名</th><th>フォルダ</th></> : <><th>単語</th><th>意味</th><th>出典</th><th>タグ</th></>}
                       <th className="actions-heading">操作</th>
                     </tr></thead><tbody>
                       {filtered.map((item, index) => {
                         const id = item.id ?? item.video_id ?? index
                         return <tr key={id}>
                           {page === 'videos' || page === 'musics' ? <><td><button className="text-link" onClick={() => navigate(page, id)}>{displayValue(item.filetitle || item.original_name || item.new_name || item.name)}</button></td><td>{displayValue(item.filename || item.new_name)}</td><td className="path-cell">{displayValue(item.dirpath || item.path)}</td></>
-                            : page === 'comments' ? <><td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td></>
                             : <><td><strong>{displayValue(item.word)}</strong></td><td className="content-cell">{displayValue(item.meaning)}</td><td>{displayValue(item.source)}</td><td><span className="tag">{displayValue(item.tag)}</span></td></>}
-                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}{page === 'comments' && item.video_id && <button className="icon-button" title="紐づく動画をMediaPlayerで再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button>{<button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>}{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
+                          <td><div className="row-actions">{(page === 'videos' || page === 'musics') && <button className="icon-button" title="MediaPlayerで再生" onClick={() => openMediaPlayer(item.id, page === 'musics' ? 'audio' : 'video')}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate(page, id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button>{!['videos','musics'].includes(page) && <button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button>}</div></td>
                         </tr>
                       })}
                     </tbody></table></div>
@@ -340,6 +397,9 @@ function Dashboard({ navigate }) {
 }
 
 function DetailPage({ resource, id, onBack }) {
+  if (resource === 'comments' && id.startsWith('watch:')) {
+    return <WatchHistoryDetail videoId={id.slice(6)} onBack={onBack} />
+  }
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -350,6 +410,46 @@ function DetailPage({ resource, id, onBack }) {
   }, [resource, id])
   return <section className="page-section"><button className="back-link" onClick={onBack}>← 一覧に戻る</button><PageHeading eyebrow="DETAIL" title="データ詳細" description={`ID: ${id}`} />
     {error ? <div className="alert error">{error}</div> : !data ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <><div className="detail-actions">{(resource === 'videos' || resource === 'musics') && <button className="button primary" onClick={() => openMediaPlayer(id, resource === 'musics' ? 'audio' : 'video')}>▶ MediaPlayerで再生</button>}{resource === 'comments' && data.video_id && <button className="button primary" onClick={() => openMediaPlayer(data.video_id, getCommentMediaType(data.media_type))}>▶ 紐づくメディアを再生</button>}</div><div className="panel detail-panel"><pre>{JSON.stringify(data, null, 2)}</pre></div></>}
+  </section>
+}
+
+function WatchHistoryDetail({ videoId, onBack }) {
+  const [video, setVideo] = useState(null)
+  const [watchDates, setWatchDates] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [videoUnavailable, setVideoUnavailable] = useState(false)
+  useEffect(() => {
+    let alive = true
+    Promise.allSettled([
+      apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`),
+      databaseApi.list('comments'),
+    ]).then(([videoResult, commentsResult]) => {
+      if (!alive) return
+      if (videoResult.status === 'fulfilled') {
+        const payload = videoResult.value
+        setVideo(payload?.data || payload?.item || payload)
+      } else setVideoUnavailable(true)
+      if (commentsResult.status === 'fulfilled') {
+        const comments = getItems(commentsResult.value)
+        setWatchDates(comments.filter(item => item.video_id === videoId && isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a)))
+      }
+    }).finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [videoId])
+  return <section className="page-section">
+    <button className="back-link" onClick={onBack}>← 視聴履歴一覧に戻る</button>
+    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴の詳細" description={`動画ID: ${videoId}`} />
+    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <>
+      <div className="detail-actions"><button className="button primary" onClick={() => openMediaPlayer(videoId, 'youtube')}>▶ MyTubeで再生</button></div>
+      {video ? <article className="panel watch-history-video">
+        <img src={video.thumbnail_high || video.thumbnail_medium || video.thumbnail_default || ''} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden' }} />
+        <div className="watch-history-video-info">
+          <h2>{video.title || 'タイトル不明'}</h2>
+          <dl><div><dt>チャンネル名</dt><dd>{video.channel_title || '—'}</dd></div><div><dt>動画時間</dt><dd>{formatDuration(video.duration)}</dd></div></dl>
+        </div>
+      </article> : <div className="alert">{videoUnavailable ? 'YouTubeキャッシュに動画情報がありません。視聴履歴は引き続き確認できます。' : '動画情報を取得できませんでした。'}</div>}
+      <section className="panel watch-history-dates"><div className="comments-group-heading"><h2>視聴日</h2><span>{watchDates.length} 回</span></div>{watchDates.length ? <ul>{watchDates.map((date, index) => <li key={`${date}-${index}`}>{date}</li>)}</ul> : <p className="comments-empty">視聴日データがありません。</p>}</section>
+    </>}
   </section>
 }
 

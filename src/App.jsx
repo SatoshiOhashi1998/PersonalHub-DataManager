@@ -500,11 +500,11 @@ function WatchHistoryPage({ navigate }) {
     try {
       const response = await databaseApi.listWatchHistory(range);
       const payload = response?.data || response?.item || response;
-      const next = Array.isArray(payload) ? payload : []; 
-
-        const dates = watchRecords.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
-        return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
-      }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
+      const next = (Array.isArray(payload) ? payload : []).map(group => ({
+        ...group,
+        videoId: group.videoId || group.video_id,
+        latestDate: group.latestDate || group.latest_date || '',
+      }))
       watchHistoryGroupsCache = { key: cacheKey, groups: next }
       setGroups(next)
     } catch (err) {

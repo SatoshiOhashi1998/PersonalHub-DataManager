@@ -172,8 +172,10 @@ function App() {
     }
 
     let cancelled = false
+    // media_type の値が youtube 以外（video / 未設定など）でも、
+    // video_id があればYouTubeキャッシュからタイトル取得を試みる。
     const videoIds = [...new Set(items
-      .filter(item => String(item.media_type || '').toLowerCase() === 'youtube' && String(item.video_id || '').trim())
+      .filter(item => String(item.video_id || '').trim())
       .map(item => String(item.video_id).trim()))]
 
     if (videoIds.length === 0) {

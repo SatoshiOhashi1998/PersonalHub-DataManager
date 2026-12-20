@@ -519,6 +519,8 @@ function WatchHistoryDetail({ videoId, onBack }) {
   const cachedDetail = watchHistoryDetailCache.get(videoId)
   const [video, setVideo] = useState(() => cachedDetail?.video || null)
   const [watchDates, setWatchDates] = useState(() => cachedDetail?.watchDates || [])
+  const [comments, setComments] = useState(() => cachedDetail?.comments || [])
+  const [commentsLoading, setCommentsLoading] = useState(() => !cachedDetail?.comments)
   const [loading, setLoading] = useState(() => !cachedDetail)
   const [videoUnavailable, setVideoUnavailable] = useState(() => cachedDetail?.videoUnavailable || false)
   const [commentContent, setCommentContent] = useState('')
@@ -538,14 +540,19 @@ function WatchHistoryDetail({ videoId, onBack }) {
         setVideo(payload?.data || payload?.item || payload)
       } else setVideoUnavailable(true)
       let nextWatchDates = []
+      let nextComments = []
       if (commentsResult.status === 'fulfilled') {
-        const comments = getItems(commentsResult.value)
-        nextWatchDates = comments.filter(item => item.video_id === videoId && isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+        const records = getItems(commentsResult.value).filter(item => String(item.video_id || '') === String(videoId))
+        nextWatchDates = records.filter(item => isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+        nextComments = records.filter(item => !isWatchHistoryComment(item.content)).sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
         setWatchDates(nextWatchDates)
+        setComments(nextComments)
+        setCommentsLoading(false)
       }
       watchHistoryDetailCache.set(videoId, {
         video: videoResult.status === 'fulfilled' ? (videoResult.value?.data || videoResult.value?.item || videoResult.value) : null,
         watchDates: nextWatchDates,
+        comments: nextComments,
         videoUnavailable: videoResult.status !== 'fulfilled',
       })
     }).finally(() => { if (alive) setLoading(false) })
@@ -575,6 +582,12 @@ function WatchHistoryDetail({ videoId, onBack }) {
           setCommentMessage('')
           try {
             await databaseApi.create('comments', { video_id: videoId, author: 'PersonalHub', media_type: 'youtube', content })
+            const refreshed = getItems(await databaseApi.list('comments')).filter(item => String(item.video_id || '') === String(videoId))
+            const nextWatchDates = refreshed.filter(item => isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+            const nextComments = refreshed.filter(item => !isWatchHistoryComment(item.content)).sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
+            setWatchDates(nextWatchDates)
+            setComments(nextComments)
+            watchHistoryDetailCache.set(videoId, { video, watchDates: nextWatchDates, comments: nextComments, videoUnavailable })
             setCommentContent('')
             setCommentMessage('コメントを登録しました。')
           } catch (err) {
@@ -588,6 +601,10 @@ function WatchHistoryDetail({ videoId, onBack }) {
           {commentMessage && <p className="watch-history-comment-success">{commentMessage}</p>}
           <div className="watch-history-comment-actions"><button type="submit" className="button primary" disabled={commentSaving || !commentContent.trim()}>{commentSaving ? '登録中...' : 'コメントを登録'}</button></div>
         </form>
+      </section>
+      <section className="panel watch-history-saved-comments">
+        <div className="comments-group-heading"><h2>コメント</h2><span>{comments.length} 件</span></div>
+        {commentsLoading ? <p className="comments-empty">コメントを読み込み中...</p> : comments.length === 0 ? <p className="comments-empty">この動画へのコメントはありません。</p> : <div className="watch-history-saved-comment-list">{comments.map((comment, index) => <article className="watch-history-saved-comment" key={comment.id ?? `${videoId}-${index}`}><div className="watch-history-saved-comment-meta"><strong>{comment.author || '投稿者不明'}</strong><span>{comment.created_at || comment.created || ''}</span></div><p>{comment.content}</p></article>)}</div>}
       </section>
     </>}
   </section>

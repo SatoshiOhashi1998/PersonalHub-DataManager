@@ -474,39 +474,115 @@ function formatPublishedDate(value) {
 function WatchHistoryDetail({ videoId, onBack }) {
   const [video, setVideo] = useState(null)
   const [watchDates, setWatchDates] = useState([])
+  const [comments, setComments] = useState([])
   const [loading, setLoading] = useState(true)
+  const [commentsLoading, setCommentsLoading] = useState(true)
   const [videoUnavailable, setVideoUnavailable] = useState(false)
+  const [commentContent, setCommentContent] = useState('')
+  const [commentSaving, setCommentSaving] = useState(false)
+  const [editingCommentId, setEditingCommentId] = useState(null)
+  const [editingContent, setEditingContent] = useState('')
+  const [commentError, setCommentError] = useState('')
+  const [commentMessage, setCommentMessage] = useState('')
+
+  const refreshComments = async () => {
+    const records = getItems(await databaseApi.list('comments'))
+      .filter(item => String(item.video_id || '') === String(videoId))
+    const nextWatchDates = records.filter(item => isWatchHistoryComment(item.content))
+      .map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
+    const nextComments = records.filter(item => !isWatchHistoryComment(item.content))
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
+    setWatchDates(nextWatchDates)
+    setComments(nextComments)
+    return nextComments
+  }
+
   useEffect(() => {
     let alive = true
-    async function load() {
-      setLoading(true)
-      setVideoUnavailable(false)
-      try {
-        const today = new Date()
-        const to = [
-          today.getFullYear(),
-          String(today.getMonth() + 1).padStart(2, '0'),
-          String(today.getDate()).padStart(2, '0'),
-        ].join('-')
-        // 動画IDを指定し、対象動画の視聴履歴とキャッシュ情報だけを取得する。
-        const response = await databaseApi.listWatchHistory('1900-01-01', to, videoId)
-        const history = getItems(response).find(item => item.videoId === videoId)
-        if (!alive) return
-        setVideo(history?.video || null)
-        setWatchDates(history?.dates || [])
-        setVideoUnavailable(!history?.video)
-      } catch {
-        if (alive) setVideoUnavailable(true)
-      } finally {
-        if (alive) setLoading(false)
+    Promise.allSettled([
+      apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`),
+      databaseApi.list('comments'),
+    ]).then(([videoResult, commentsResult]) => {
+      if (!alive) return
+      if (videoResult.status === 'fulfilled') {
+        const payload = videoResult.value
+        setVideo(payload?.data || payload?.item || payload)
+      } else setVideoUnavailable(true)
+      if (commentsResult.status === 'fulfilled') {
+        const records = getItems(commentsResult.value).filter(item => String(item.video_id || '') === String(videoId))
+        setWatchDates(records.filter(item => isWatchHistoryComment(item.content))
+          .map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a)))
+        setComments(records.filter(item => !isWatchHistoryComment(item.content))
+          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)))
+      } else {
+        setCommentError(commentsResult.reason?.message || 'コメントを取得できませんでした。')
       }
-    }
-    load()
+    }).finally(() => {
+      if (alive) {
+        setLoading(false)
+        setCommentsLoading(false)
+      }
+    })
     return () => { alive = false }
   }, [videoId])
+
+  async function createComment(event) {
+    event.preventDefault()
+    const content = commentContent.trim()
+    if (!content || commentSaving) return
+    setCommentSaving(true)
+    setCommentError('')
+    setCommentMessage('')
+    try {
+      await databaseApi.create('comments', { video_id: videoId, author: 'PersonalHub', media_type: 'youtube', content })
+      await refreshComments()
+      setCommentContent('')
+      setCommentMessage('コメントを登録しました。')
+    } catch (err) {
+      setCommentError(err.message || 'コメントの登録に失敗しました。')
+    } finally {
+      setCommentSaving(false)
+    }
+  }
+
+  async function saveComment(comment) {
+    const content = editingContent.trim()
+    if (!content || commentSaving) return
+    setCommentSaving(true)
+    setCommentError('')
+    setCommentMessage('')
+    try {
+      await databaseApi.update('comments', comment.id, { content })
+      await refreshComments()
+      setEditingCommentId(null)
+      setEditingContent('')
+      setCommentMessage('コメントを更新しました。')
+    } catch (err) {
+      setCommentError(err.message || 'コメントの更新に失敗しました。')
+    } finally {
+      setCommentSaving(false)
+    }
+  }
+
+  async function deleteComment(comment) {
+    if (!window.confirm('このコメントを削除しますか？')) return
+    setCommentSaving(true)
+    setCommentError('')
+    setCommentMessage('')
+    try {
+      await databaseApi.remove('comments', comment.id)
+      await refreshComments()
+      setCommentMessage('コメントを削除しました。')
+    } catch (err) {
+      setCommentError(err.message || 'コメントの削除に失敗しました。')
+    } finally {
+      setCommentSaving(false)
+    }
+  }
+
   return <section className="page-section">
     <button className="back-link" onClick={onBack}>← 視聴履歴一覧に戻る</button>
-    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴の詳細" description="動画情報と視聴日を確認できます。" />
+    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴の詳細" description="動画情報・視聴日・この動画に紐づくコメントを確認・管理できます。" />
     {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : <>
       <div className="detail-actions"><button className="button primary" onClick={() => openMediaPlayer(videoId, 'youtube')}>▶ MyTubeで再生</button></div>
       {video ? <article className="panel watch-history-video">
@@ -517,6 +593,36 @@ function WatchHistoryDetail({ videoId, onBack }) {
         </div>
       </article> : <div className="alert">{videoUnavailable ? 'YouTubeキャッシュに動画情報がありません。視聴履歴は引き続き確認できます。' : '動画情報を取得できませんでした。'}</div>}
       <section className="panel watch-history-dates"><div className="comments-group-heading"><h2>視聴日</h2><span>{watchDates.length} 回</span></div>{watchDates.length ? <ul>{watchDates.map((date, index) => <li key={`${date}-${index}`}>{date}</li>)}</ul> : <p className="comments-empty">視聴日データがありません。</p>}</section>
+      <section className="panel watch-history-comment-editor">
+        <div className="comments-group-heading"><h2>新規コメント</h2></div>
+        <form onSubmit={createComment}>
+          <textarea value={commentContent} onChange={event => setCommentContent(event.target.value)} rows={4} placeholder="この動画へのコメントを入力..." required />
+          <div className="watch-history-comment-actions"><button type="submit" className="button primary" disabled={commentSaving || !commentContent.trim()}>{commentSaving ? '保存中...' : 'コメントを登録'}</button></div>
+        </form>
+      </section>
+      <section className="panel watch-history-saved-comments">
+        <div className="comments-group-heading"><h2>コメント</h2><span>{comments.length} 件</span></div>
+        {commentError && <div className="alert error">{commentError}</div>}
+        {commentMessage && <p className="watch-history-comment-success">{commentMessage}</p>}
+        {commentsLoading ? <p className="comments-empty">コメントを読み込み中...</p> : comments.length === 0 ? <p className="comments-empty">この動画へのコメントはありません。</p> : <div className="watch-history-saved-comment-list">
+          {comments.map((comment, index) => <article className="watch-history-saved-comment" key={comment.id ?? `${videoId}-${index}`}>
+            <div className="watch-history-saved-comment-meta"><strong>{comment.author || '投稿者不明'}</strong><span>{comment.created_at || comment.created || ''}</span></div>
+            {editingCommentId === comment.id ? <>
+              <textarea className="watch-history-comment-edit-input" value={editingContent} onChange={event => setEditingContent(event.target.value)} rows={4} />
+              <div className="watch-history-comment-actions">
+                <button className="button subtle" type="button" onClick={() => { setEditingCommentId(null); setEditingContent('') }}>キャンセル</button>
+                <button className="button primary" type="button" disabled={commentSaving || !editingContent.trim()} onClick={() => saveComment(comment)}>{commentSaving ? '保存中...' : '変更を保存'}</button>
+              </div>
+            </> : <>
+              <p>{comment.content}</p>
+              <div className="watch-history-saved-comment-actions">
+                <button className="button subtle" type="button" disabled={commentSaving} onClick={() => { setEditingCommentId(comment.id); setEditingContent(comment.content || ''); setCommentError(''); setCommentMessage('') }}>編集</button>
+                <button className="button subtle watch-history-delete-button" type="button" disabled={commentSaving} onClick={() => deleteComment(comment)}>削除</button>
+              </div>
+            </>}
+          </article>)}
+        </div>}
+      </section>
     </>}
   </section>
 }

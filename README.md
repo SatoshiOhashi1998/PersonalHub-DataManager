@@ -1,99 +1,92 @@
 # PersonalHub-DataManager
 
-PersonalHub のデータをブラウザから閲覧・登録・編集・削除するための、個人利用向けデータ管理フロントエンドです。
-
-## 概要
-
-本アプリケーションは React を使用したフロントエンドとして開発し、データの永続化や業務ロジックは Flask 製バックエンド API に委譲します。
-
-主な目的は、PersonalHub が保持する複数種類のデータを一元的に扱える管理画面を提供することです。
+PersonalHub が管理するメディア情報やコメント、YouTube データなどをブラウザから操作する React 製の管理画面です。データの永続化や業務ロジックは PersonalHub の Flask API が担当します。
 
 ## 主な機能
 
-初期開発では、次のデータを管理対象とします。
+- ダッシュボード
+- 動画・音楽データの一覧、詳細表示、登録、編集、削除
+- コメントの一覧・管理
+- 視聴履歴の一覧および動画ごとの詳細表示
+- YouTube キャッシュの検索・閲覧
+- あとでみる（Watch Later）の管理
+- 語彙データの管理
+- API 接続設定の確認
 
-- 動画（Videos）
-- YouTube動画キャッシュ（YouTube Cache）
-- 音楽（Musics）
-- コメント（Comments）
-- 単語・語彙（Vocabularies）
+利用可能な操作は PersonalHub API の対応状況に依存します。
 
-各データについて、バックエンド API が対応する範囲で次の操作を提供する予定です。
+## 画面構成
 
-- 一覧表示・検索
-- 詳細表示
-- 新規登録
-- 内容の編集
-- 削除
-
-※ 対応する検索条件、表示項目、入力項目は、Flask API の仕様とデータモデルを確認しながら実装します。
-
-### YouTubeキャッシュ
-
-- 動画ID・タイトル・チャンネル名による検索
-- ページネーション付き動画一覧
-- 動画・チャンネルのキャッシュ件数表示
-- 動画キャッシュの詳細表示
+| URL（配信ベースパス以下） | 内容 |
+|---|---|
+| `/` | ダッシュボード |
+| `/videos` | 動画 |
+| `/youtube-cache` | YouTube キャッシュ |
+| `/watch-later` | あとでみる |
+| `/musics` | 音楽 |
+| `/comments` | コメント |
+| `/watch-history` | 視聴履歴 |
+| `/watch-history/:videoId` | 視聴履歴の動画別詳細 |
+| `/vocabularies` | 語彙 |
+| `/settings` | 設定 |
 
 ## 技術構成
 
-### フロントエンド
-
 - React
-- Vite
 - JavaScript
+- Vite
 - CSS
 
-### バックエンド
+## PersonalHub との連携
 
-- Flask
-- PersonalHub の既存データベースおよび API
+本アプリケーションは PersonalHub の Flask API と HTTP / JSON で通信します。データベースへ直接接続することはありません。
 
-バックエンドリポジトリ: [my-flask-app](https://github.com/SatoshiOhashi1998/my-flask-app)
-
-## アーキテクチャ
+PersonalHub の開発環境では Flask サーバーをポート 5000 で起動し、通常は次のパスで配信します。
 
 ```text
-Browser
-  |
-  v
-PersonalHub-DataManager (React)
-  |
-  | HTTP / JSON
-  v
-my-flask-app (Flask API)
-  |
-  v
-PersonalHub Database
+http://localhost:5000/react/DataManager/
 ```
 
-フロントエンドからデータベースへ直接接続せず、データの取得・更新は Flask API 経由で行います。
+開発時の API 接続先は Vite の proxy 設定または環境変数 `VITE_API_BASE_URL` で調整します。通常の開発用 Flask サーバーは `http://localhost:5000` です。
 
 ## 開発環境
 
-Node.js と npm をインストールしたうえで、プロジェクトのルートディレクトリから以下を実行します。
+Node.js と npm を用意し、リポジトリのルートで実行します。
 
 ```bash
 npm install
 npm run dev
 ```
 
-> 初期セットアップ前のため、利用可能な npm scripts や環境変数の設定方法は、アプリケーションの実装に合わせて追記します。
+本番用ビルドと lint:
 
-## API 接続設定
+```bash
+npm run build
+npm run lint
+```
 
-フロントエンドは Flask API を利用します。開発環境・本番環境ごとの API のベース URL は、環境変数で管理する方針です。
+ビルド成果物は Vite の設定に従って出力されます。PersonalHub で利用する場合は、PersonalHub 側の React 配信先に配置してください。
 
-具体的な環境変数名、CORS 設定、認証方式などは、バックエンドの実際の設定を確認したうえで定義します。秘密情報や個人用の認証情報をソースコードに直接記述しないでください。
+## ディレクトリ構成
+
+```text
+src/
+├── api/        # Flask API との通信
+├── features/   # データ種別・機能ごとの画面とロジック
+├── shared/     # 共通 UI・ユーティリティ
+├── App.jsx     # 画面構成・ナビゲーション
+└── main.jsx    # エントリーポイント
+```
 
 ## 開発方針
 
-- UI と API 通信処理を分離する
-- API 呼び出しを共通化し、エラー処理を一元管理する
-- データ種別ごとの画面・操作を機能単位で整理する
-- Flask API の仕様に沿って入力値を検証する
-- 個人利用を前提に、必要な機能から段階的に実装する
+- API 通信と UI を分離する
+- データ種別ごとの機能を `features/` 以下に整理する
+- Flask API の仕様を正として、フロントエンド側で独自の永続化を行わない
+- API エラーや読み込み状態を画面上で適切に扱う
+- PersonalHub 本体との接続を前提に、配信パスと API の動作を確認する
 
-## ステータス
+## 関連プロジェクト
 
-動画・音楽・コメント・語彙の既存管理機能に加え、YouTube動画キャッシュの閲覧機能を実装しています。
+- [PersonalHub](https://github.com/SatoshiOhashi1998/PersonalHub) — Flask API・データ管理バックエンド
+- [PersonalHub-MediaPlayer](https://github.com/SatoshiOhashi1998/PersonalHub-MediaPlayer) — メディア再生 UI

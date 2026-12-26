@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { databaseApi } from './api/databaseApi'
 import { mediaApi } from './api/mediaApi'
-import { apiClient } from './api/client'
 import YouTubeCachePage from './features/youtube-cache/pages/YouTubeCachePage.jsx'
 import WatchLaterPage from './features/watch-later/pages/WatchLaterPage.jsx'
 import './App.css'
@@ -418,52 +417,16 @@ function WatchHistoryPage({ navigate }) {
       setLoading(true)
       setError('')
       try {
-        // 初回表示では直近3か月分の視聴記録だけを対象にする。
+        // 初回表示では直近3か月分の視聴記録だけを取得する。
         const cutoff = new Date()
         cutoff.setMonth(cutoff.getMonth() - 3)
-        const cutoffDate = [
-          cutoff.getFullYear(),
-          String(cutoff.getMonth() + 1).padStart(2, '0'),
-          String(cutoff.getDate()).padStart(2, '0'),
+        const formatDate = date => [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, '0'),
+          String(date.getDate()).padStart(2, '0'),
         ].join('-')
-
-        const commentsResponse = await databaseApi.list('comments')
-        const recentWatchRecords = getItems(commentsResponse).filter(item => {
-          if (!isWatchHistoryComment(item.content) || !String(item.video_id || '').trim()) return false
-          const watchDate = getWatchDate(item.content)
-          return watchDate && watchDate >= cutoffDate
-        })
-
-        const grouped = new Map()
-        recentWatchRecords.forEach(item => {
-          const id = String(item.video_id).trim()
-          if (!grouped.has(id)) grouped.set(id, [])
-          grouped.get(id).push(item)
-        })
-
-        // 全キャッシュ一覧をページング取得せず、直近3か月に視聴した動画だけ詳細取得する。
-        const videoMap = new Map()
-        const videoIds = [...grouped.keys()]
-        const batchSize = 8
-        for (let index = 0; index < videoIds.length; index += batchSize) {
-          const batch = videoIds.slice(index, index + batchSize)
-          const results = await Promise.allSettled(batch.map(videoId =>
-            apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`)
-          ))
-          results.forEach((result, resultIndex) => {
-            if (result.status !== 'fulfilled') return
-            const payload = result.value?.data || result.value?.item || result.value
-            const video = payload?.data || payload?.item || payload
-            if (video && typeof video === 'object') videoMap.set(batch[resultIndex], video)
-          })
-          if (!alive) return
-        }
-
-        const next = [...grouped.entries()].map(([videoId, records]) => {
-          const dates = records.map(record => getWatchDate(record.content)).filter(Boolean).sort((a, b) => b.localeCompare(a))
-          return { videoId, video: videoMap.get(videoId) || null, dates, latestDate: dates[0] || '' }
-        }).sort((a, b) => b.latestDate.localeCompare(a.latestDate))
-        if (alive) setGroups(next)
+        const response = await databaseApi.listWatchHistory(formatDate(cutoff), formatDate(new Date()))
+        if (alive) setGroups(getItems(response))
       } catch (err) {
         if (alive) setError(err.message || '視聴履歴を取得できませんでした。')
       } finally {
@@ -515,20 +478,30 @@ function WatchHistoryDetail({ videoId, onBack }) {
   const [videoUnavailable, setVideoUnavailable] = useState(false)
   useEffect(() => {
     let alive = true
-    Promise.allSettled([
-      apiClient.get(`/api/youtube/cache/videos/${encodeURIComponent(videoId)}`),
-      databaseApi.list('comments'),
-    ]).then(([videoResult, commentsResult]) => {
-      if (!alive) return
-      if (videoResult.status === 'fulfilled') {
-        const payload = videoResult.value
-        setVideo(payload?.data || payload?.item || payload)
-      } else setVideoUnavailable(true)
-      if (commentsResult.status === 'fulfilled') {
-        const comments = getItems(commentsResult.value)
-        setWatchDates(comments.filter(item => item.video_id === videoId && isWatchHistoryComment(item.content)).map(item => getWatchDate(item.content)).filter(Boolean).sort((a, b) => b.localeCompare(a)))
+    async function load() {
+      setLoading(true)
+      setVideoUnavailable(false)
+      try {
+        const today = new Date()
+        const to = [
+          today.getFullYear(),
+          String(today.getMonth() + 1).padStart(2, '0'),
+          String(today.getDate()).padStart(2, '0'),
+        ].join('-')
+        // 動画IDを指定し、対象動画の視聴履歴とキャッシュ情報だけを取得する。
+        const response = await databaseApi.listWatchHistory('1900-01-01', to, videoId)
+        const history = getItems(response).find(item => item.videoId === videoId)
+        if (!alive) return
+        setVideo(history?.video || null)
+        setWatchDates(history?.dates || [])
+        setVideoUnavailable(!history?.video)
+      } catch {
+        if (alive) setVideoUnavailable(true)
+      } finally {
+        if (alive) setLoading(false)
       }
-    }).finally(() => { if (alive) setLoading(false) })
+    }
+    load()
     return () => { alive = false }
   }, [videoId])
   return <section className="page-section">

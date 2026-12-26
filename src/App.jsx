@@ -85,6 +85,28 @@ function displayValue(value) {
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
 
+function getCommentDate(item) {
+  return String(item.created_at || item.created || item.date || '').slice(0, 10)
+}
+
+function getCommentTimestamp(item) {
+  const timestamp = Date.parse(item.created_at || item.created || item.date || '')
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
+function getDateMonthsAgo(date, months) {
+  const result = new Date(date)
+  result.setMonth(result.getMonth() - months)
+  return result
+}
+
+function toDateInputValue(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 function App() {
   const [page, setPage] = useState(() => getCurrentRoute().page)
   const [items, setItems] = useState([])
@@ -92,6 +114,8 @@ function App() {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [apiBase, setApiBase] = useState(import.meta.env.VITE_API_BASE_URL || '')
+  const [commentStartDate, setCommentStartDate] = useState(() => toDateInputValue(getDateMonthsAgo(new Date(), 1)))
+  const [commentEndDate, setCommentEndDate] = useState(() => toDateInputValue(new Date()))
   const [selected, setSelected] = useState(null)
   const [editor, setEditor] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -171,6 +195,20 @@ function App() {
     if (!term) return items
     return items.filter(item => Object.values(item).some(value => displayValue(value).toLowerCase().includes(term)))
   }, [items, query])
+
+  const visibleComments = useMemo(() => {
+    if (page !== 'comments') return []
+    return commentGroups.regular
+      .filter(item => {
+        const date = getCommentDate(item)
+        if (!date) return false
+        if (commentStartDate && date < commentStartDate) return false
+        if (commentEndDate && date > commentEndDate) return false
+        const term = query.trim().toLowerCase()
+        return !term || Object.values(item).some(value => displayValue(value).toLowerCase().includes(term))
+      })
+      .sort((a, b) => getCommentTimestamp(b) - getCommentTimestamp(a))
+  }, [page, commentGroups.regular, commentStartDate, commentEndDate, query])
 
   const title = navItems.find(item => item.id === page)?.label || 'データ詳細'
 
@@ -267,20 +305,26 @@ function App() {
               <PageHeading eyebrow="LIBRARY" title={title} description={page === 'videos' || page === 'musics' ? 'メディア一覧を検索し、詳細を開きます。' : 'データベースのレコードを検索・管理します。'} />
               <div className="toolbar">
                 <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="キーワードで検索..." /></div>
+                {page === 'comments' && (
+                  <div className="comment-date-filter">
+                    <label>開始日<input type="date" value={commentStartDate} max={commentEndDate || undefined} onChange={event => setCommentStartDate(event.target.value)} /></label>
+                    <span>〜</span>
+                    <label>終了日<input type="date" value={commentEndDate} min={commentStartDate || undefined} onChange={event => setCommentEndDate(event.target.value)} /></label>
+                  </div>
+                )}
                 <button className="button subtle" onClick={loadData}>↻ 更新</button>
                 <button className="button primary toolbar-add" onClick={() => openEditor('create')}>＋ 新規登録</button>
               </div>
               {error && <div className="alert error">{error}<button onClick={() => setError('')}>閉じる</button></div>}
               {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : (
                 <div className="panel table-panel">
-                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{page === 'comments' ? commentGroups.regular.length : filtered.length} 件</span></div>
+                  <div className="table-topline"><strong>{resourceLabels[page] || title}一覧</strong><span>{page === 'comments' ? visibleComments.length : filtered.length} 件</span></div>
                   {page === 'comments' ? (
                     <div className="comments-sections">
                       <section className="comments-group">
-                        <div className="comments-group-heading"><h2>コメント一覧</h2><span>{commentGroups.regular.length} 件</span></div>
-                        {commentGroups.regular.length === 0 ? <p className="comments-empty">コメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th className="actions-heading">操作</th></tr></thead><tbody>
-                          {commentGroups.regular.filter(item => !query.trim() || Object.values(item).some(value => displayValue(value).toLowerCase().includes(query.trim().toLowerCase()))).map(item => <tr key={item.id}>
-                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td>
+                        {visibleComments.length === 0 ? <p className="comments-empty">指定した期間のコメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th>投稿日時</th><th className="actions-heading">操作</th></tr></thead><tbody>
+                          {visibleComments.map(item => <tr key={item.id}>
+                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td><td>{displayValue(item.created_at || item.created || item.date)}</td>
                             <td><div className="row-actions">{item.video_id && <button className="icon-button" title="紐づくメディアを再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate('comments', item.id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button><button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button></div></td>
                           </tr>)}
                         </tbody></table></div>}

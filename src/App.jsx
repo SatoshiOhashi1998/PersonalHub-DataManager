@@ -454,64 +454,97 @@ function RecordDetailPage({ resource, id, onBack }) {
 }
 
 function WatchHistoryPage({ navigate }) {
-  const [groups, setGroups] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
+  const [groups, setGroups] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [startDate, setStartDate] = useState(() => toDateInputValue(getDateMonthsAgo(new Date(), 1)));
+  const [endDate, setEndDate] = useState(() => toDateInputValue(new Date()));
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   useEffect(() => {
-    let alive = true
+    let alive = true;
     async function load() {
-      setLoading(true)
-      setError('')
+      setLoading(true);
+      setError('');
       try {
-        // 初回表示では直近3か月分の視聴記録だけを取得する。
-        const cutoff = new Date()
-        cutoff.setMonth(cutoff.getMonth() - 3)
-        const formatDate = date => [
-          date.getFullYear(),
-          String(date.getMonth() + 1).padStart(2, '0'),
-          String(date.getDate()).padStart(2, '0'),
-        ].join('-')
-        const response = await databaseApi.listWatchHistory(formatDate(cutoff), formatDate(new Date()))
-        if (alive) setGroups(getItems(response))
+        const response = await databaseApi.listWatchHistory(startDate, endDate);
+        if (alive) setGroups(getItems(response));
       } catch (err) {
-        if (alive) setError(err.message || '視聴履歴を取得できませんでした。')
+        if (alive) {
+          setGroups([]);
+          setError(err.message || '視聴履歴を取得できませんでした。');
+        }
       } finally {
-        if (alive) setLoading(false)
+        if (alive) setLoading(false);
       }
     }
-    load()
-    return () => { alive = false }
-  }, [])
+    load();
+    return () => { alive = false; };
+  }, [startDate, endDate, refreshToken]);
 
   const filtered = groups.filter(group => {
-    const term = query.trim().toLowerCase()
-    if (!term) return true
-    return [group.video?.title, group.video?.channel_title, group.videoId, ...group.dates].some(value => String(value || '').toLowerCase().includes(term))
-  })
+    const term = query.trim().toLowerCase();
+    if (!term) return true;
+    return [group.video?.title, group.video?.channel_title, group.videoId, ...group.dates].some(value => String(value || '').toLowerCase().includes(term));
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedGroups = filtered.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [query, startDate, endDate, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return <section className="page-section">
-    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description="直近3か月に視聴したYouTube動画を表示しています。" />
-    <div className="toolbar">
+    <PageHeading eyebrow="WATCH HISTORY" title="視聴履歴" description="指定した期間に視聴したYouTube動画を表示しています。" />
+    <div className="toolbar watch-history-toolbar-controls">
       <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトル・チャンネル名で検索..." /></div>
-      <button className="button subtle" onClick={() => window.location.reload()}>↻ 更新</button>
+      <div className="comment-date-filter watch-history-date-filter">
+        <label>開始日<input type="date" value={startDate} max={endDate || undefined} onChange={event => setStartDate(event.target.value)} /></label>
+        <span>〜</span>
+        <label>終了日<input type="date" value={endDate} min={startDate || undefined} onChange={event => setEndDate(event.target.value)} /></label>
+      </div>
+      <button className="button subtle" onClick={() => setRefreshToken(value => value + 1)}>↻ 更新</button>
     </div>
     {error && <div className="alert error">{error}</div>}
-    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">直近3か月の視聴履歴はありません。</p></div> : <div className="watch-history-list">
-      {filtered.map(group => <article className="panel watch-history-list-card" key={group.videoId}>
-        <div className="watch-history-list-thumbnail">{group.video?.thumbnail_high || group.video?.thumbnail_medium || group.video?.thumbnail_default ? <img src={group.video.thumbnail_high || group.video.thumbnail_medium || group.video.thumbnail_default} alt="" /> : <span>▶</span>}</div>
-        <div className="watch-history-list-info">
-          <h2>{group.video?.title || 'タイトル不明の動画'}</h2>
-          <p>{group.video?.channel_title || 'チャンネル情報なし'}</p>
-          <div className="watch-history-metadata"><span>公開日：{formatPublishedDate(group.video?.published_at)}</span><span>動画時間：{formatDuration(group.video?.duration)}</span><span>視聴回数：{group.dates.length} 回</span><span>最終視聴：{group.latestDate || '—'}</span></div>
-          <div className="watch-history-list-actions"><button className="button primary" onClick={() => openMediaPlayer(group.videoId, 'youtube')}>▶ MyTubeで再生</button><button className="button subtle" onClick={() => navigate('watch-history', group.videoId)}>視聴日を見る ↗</button></div>
+    {loading ? <div className="empty-state"><div className="spinner" />読み込み中...</div> : filtered.length === 0 ? <div className="panel"><p className="comments-empty">指定した期間の視聴履歴はありません。</p></div> : <>
+      <div className="watch-history-list">
+        {paginatedGroups.map(group => <article className="panel watch-history-list-card" key={group.videoId}>
+          <div className="watch-history-list-thumbnail">{group.video?.thumbnail_high || group.video?.thumbnail_medium || group.video?.thumbnail_default ? <img src={group.video.thumbnail_high || group.video.thumbnail_medium || group.video.thumbnail_default} alt="" /> : <span>▶</span>}</div>
+          <div className="watch-history-list-info">
+            <h2>{group.video?.title || 'タイトル不明の動画'}</h2>
+            <p>{group.video?.channel_title || 'チャンネル情報なし'}</p>
+            <div className="watch-history-metadata"><span>公開日：{formatPublishedDate(group.video?.published_at)}</span><span>動画時間：{formatDuration(group.video?.duration)}</span><span>視聴回数：{group.dates.length} 回</span><span>最終視聴：{group.latestDate || '—'}</span></div>
+            <div className="watch-history-list-actions"><button className="button primary" onClick={() => openMediaPlayer(group.videoId, 'youtube')}>▶ MyTubeで再生</button><button className="button subtle" onClick={() => navigate('watch-history', group.videoId)}>視聴日を見る ↗</button></div>
+          </div>
+        </article>)}
+      </div>
+      <div className="watch-history-pagination">
+        <span>{filtered.length} 件中 {(safeCurrentPage - 1) * pageSize + 1}〜{Math.min(safeCurrentPage * pageSize, filtered.length)} 件</span>
+        <label>表示件数
+          <select value={pageSize} onChange={event => setPageSize(Number(event.target.value))}>
+            <option value={10}>10件</option><option value={20}>20件</option><option value={50}>50件</option>
+          </select>
+        </label>
+        <div className="watch-history-pagination-buttons">
+          <button className="button subtle" disabled={safeCurrentPage <= 1} onClick={() => setCurrentPage(1)}>最初</button>
+          <button className="button subtle" disabled={safeCurrentPage <= 1} onClick={() => setCurrentPage(value => Math.max(1, value - 1))}>前へ</button>
+          <span>{safeCurrentPage} / {totalPages} ページ</span>
+          <button className="button subtle" disabled={safeCurrentPage >= totalPages} onClick={() => setCurrentPage(value => Math.min(totalPages, value + 1))}>次へ</button>
+          <button className="button subtle" disabled={safeCurrentPage >= totalPages} onClick={() => setCurrentPage(totalPages)}>最後</button>
         </div>
-      </article>)}
-    </div>}
+      </div>
+    </>}
   </section>
 }
-
 function formatPublishedDate(value) {
   if (!value) return '—'
   const date = new Date(value)

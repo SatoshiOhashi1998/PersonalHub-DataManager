@@ -508,9 +508,9 @@ function WatchHistoryPage({ navigate }) {
     <div className="toolbar watch-history-toolbar-controls">
       <div className="search-field"><span>⌕</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトル・チャンネル名で検索..." /></div>
       <div className="comment-date-filter watch-history-date-filter">
-        <label>開始日<input type="date" value={startDate} max={endDate || undefined} onChange={event => setStartDate(event.target.value)} /></label>
+        <label>開始日<input type="date" required value={startDate} max={endDate || undefined} onChange={event => setStartDate(event.target.value)} /></label>
         <span>〜</span>
-        <label>終了日<input type="date" value={endDate} min={startDate || undefined} onChange={event => setEndDate(event.target.value)} /></label>
+        <label>終了日<input type="date" required value={endDate} min={startDate || undefined} onChange={event => setEndDate(event.target.value)} /></label>
       </div>
       <button className="button subtle" onClick={() => setRefreshToken(value => value + 1)}>↻ 更新</button>
     </div>

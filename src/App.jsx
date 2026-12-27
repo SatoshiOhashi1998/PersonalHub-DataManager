@@ -164,6 +164,7 @@ function App() {
     try {
       const response = page === 'videos' ? await mediaApi.listVideos()
         : page === 'musics' ? await mediaApi.listMusics()
+        : page === 'comments' ? await databaseApi.listCommentsWithMedia()
         : await databaseApi.list(page)
       setItems(getItems(response))
     } catch (err) {
@@ -326,9 +327,9 @@ function App() {
                   {page === 'comments' ? (
                     <div className="comments-sections">
                       <section className="comments-group">
-                        {visibleComments.length === 0 ? <p className="comments-empty">指定した期間のコメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>投稿者</th><th>動画ID</th><th>種別</th><th>投稿日時</th><th className="actions-heading">操作</th></tr></thead><tbody>
+                        {visibleComments.length === 0 ? <p className="comments-empty">指定した期間のコメントはありません。</p> : <div className="table-scroll"><table><thead><tr><th>コメント</th><th>動画タイトル</th><th>種別</th><th>投稿日時</th><th className="actions-heading">操作</th></tr></thead><tbody>
                           {visibleComments.map(item => <tr key={item.id}>
-                            <td className="content-cell">{displayValue(item.content)}</td><td>{displayValue(item.author)}</td><td>{displayValue(item.video_id)}</td><td>{displayValue(item.media_type)}</td><td>{displayValue(item.created_at || item.created || item.date)}</td>
+                            <td className="content-cell">{displayValue(item.content)}</td><td className="content-cell">{displayValue(item.media_title)}</td><td>{displayValue(item.media_type)}</td><td>{displayValue(item.created_at || item.created || item.date)}</td>
                             <td><div className="row-actions">{item.video_id && <button className="icon-button" title="紐づくメディアを再生" onClick={() => openMediaPlayer(item.video_id, getCommentMediaType(item.media_type))}>▶</button>}<button className="icon-button" title="詳細" onClick={() => navigate('comments', item.id)}>↗</button><button className="icon-button" title="編集" onClick={() => openEditor('edit', item)}>✎</button><button className="icon-button danger" title="削除" onClick={() => handleDelete(item)}>×</button></div></td>
                           </tr>)}
                         </tbody></table></div>}

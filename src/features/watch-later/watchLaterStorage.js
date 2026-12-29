@@ -1,67 +1,89 @@
-const STORAGE_KEY = 'vportal_watch_later'
-const STORAGE_VERSION = 1
+import { apiClient } from '../../api/client.js'
+
+const LEGACY_STORAGE_KEY = 'vportal_watch_later'
+let cachedVideos = []
+let loaded = false
 const CHANGE_EVENT = 'watch-later-change'
 
-function readVideos() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    if (!parsed || !Array.isArray(parsed.videos)) return []
-    return parsed.videos.filter((video) => video && typeof video.videoId === 'string' && video.videoId)
-  } catch {
-    return []
-  }
-}
-
-function writeVideos(videos) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    version: STORAGE_VERSION,
-    videos,
-  }))
+function notify() {
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT))
 }
 
+async function migrateLegacyVideos() {
+  let raw
+  try {
+    raw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+  } catch {
+    return
+  }
+  if (!raw) return
+
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return
+  }
+  if (!parsed || !Array.isArray(parsed.videos) || parsed.videos.length === 0) {
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+    return
+  }
+
+  // Keep the original data until the server confirms the idempotent import.
+  await apiClient.post('/api/watch-later', { videos: parsed.videos })
+  window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+}
+
+export async function refreshWatchLaterVideos() {
+  await migrateLegacyVideos()
+  const response = await apiClient.get('/api/watch-later')
+  cachedVideos = Array.isArray(response.data) ? response.data : []
+  loaded = true
+  notify()
+  return cachedVideos
+}
+
 export function getWatchLaterVideos() {
-  return readVideos()
+  return cachedVideos
 }
 
 export function subscribeWatchLater(callback) {
-  const handleStorage = (event) => {
-    if (event.key === STORAGE_KEY || event.key === null) callback()
-  }
-  const handleLocalChange = () => callback()
-  window.addEventListener('storage', handleStorage)
-  window.addEventListener(CHANGE_EVENT, handleLocalChange)
+  const handleChange = () => callback(cachedVideos)
+  window.addEventListener(CHANGE_EVENT, handleChange)
+  // Other tabs/apps share the server database, so periodically refresh the list.
+  const timer = window.setInterval(() => {
+    refreshWatchLaterVideos().catch(() => {})
+  }, 5000)
+  if (!loaded) refreshWatchLaterVideos().catch(() => {})
   return () => {
-    window.removeEventListener('storage', handleStorage)
-    window.removeEventListener(CHANGE_EVENT, handleLocalChange)
+    window.removeEventListener(CHANGE_EVENT, handleChange)
+    window.clearInterval(timer)
   }
 }
 
-export function addWatchLaterVideo(video) {
+export async function addWatchLaterVideo(video) {
   if (!video?.videoId) return false
-
-  const videos = readVideos()
-  if (videos.some((item) => item.videoId === video.videoId)) return false
-
-  writeVideos([{
-    videoId: video.videoId,
+  const response = await apiClient.post('/api/watch-later', {
+    ...video,
     title: video.title || 'タイトル不明',
     channelName: video.channelName || '',
     thumbnailUrl: video.thumbnailUrl || '',
     videoUrl: video.videoUrl || '',
-    addedAt: new Date().toISOString(),
-  }, ...videos])
+  })
+  cachedVideos = response.data?.videos || []
+  loaded = true
+  notify()
   return true
 }
 
-export function removeWatchLaterVideo(videoId) {
-  const videos = readVideos().filter((video) => video.videoId !== videoId)
-  writeVideos(videos)
-  return videos
+export async function removeWatchLaterVideo(videoId) {
+  await apiClient.delete(`/api/watch-later/${encodeURIComponent(videoId)}`)
+  return refreshWatchLaterVideos()
 }
 
 export function getMyTubeUrl(videoId) {
   return `http://localhost:5000/react/MediaPlayer/watch?v=${encodeURIComponent(videoId)}&type=youtube`
 }
+
+// Hydrate the synchronous membership helper used by video-list controls.
+refreshWatchLaterVideos().catch(() => {})

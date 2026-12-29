@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   getMyTubeUrl,
   getWatchLaterVideos,
+  refreshWatchLaterVideos,
   removeWatchLaterVideo,
   subscribeWatchLater,
 } from '../watchLaterStorage.js'
@@ -17,15 +18,23 @@ export default function WatchLaterPage() {
   const [videos, setVideos] = useState(() => getWatchLaterVideos())
   const [error, setError] = useState('')
 
-  useEffect(() => subscribeWatchLater(() => setVideos(getWatchLaterVideos())), [])
+  useEffect(() => {
+    let active = true
+    refreshWatchLaterVideos()
+      .then((items) => { if (active) setVideos(items) })
+      .catch(() => { if (active) setError('あとでみる一覧を取得できませんでした。PersonalHub APIの接続を確認してください。') })
+    const unsubscribe = subscribeWatchLater(() => setVideos(getWatchLaterVideos()))
+    return () => { active = false; unsubscribe() }
+  }, [])
 
-  function handleRemove(video) {
+  async function handleRemove(video) {
     if (!window.confirm(`「${video.title || video.videoId}」をあとでみるから削除しますか？`)) return
     try {
-      setVideos(removeWatchLaterVideo(video.videoId))
+      const nextVideos = await removeWatchLaterVideo(video.videoId)
+      setVideos(nextVideos)
       setError('')
     } catch {
-      setError('LocalStorageへの保存に失敗しました。ブラウザの保存容量や設定を確認してください。')
+      setError('あとでみるの削除に失敗しました。PersonalHub APIの接続を確認してください。')
     }
   }
 
@@ -36,14 +45,11 @@ export default function WatchLaterPage() {
         <h1>あとでみる</h1>
         <p>V-Portalと共有している、あとで視聴したい動画の一覧です。</p>
       </div>
-
       {error && <div className="alert error" role="alert">{error}</div>}
-
       <div className="watch-later-toolbar">
         <strong>保存した動画</strong>
         <span>{videos.length.toLocaleString('ja-JP')} 件</span>
       </div>
-
       {videos.length === 0 ? (
         <div className="panel empty-state watch-later-empty">
           <div className="empty-icon">◷</div>
@@ -56,9 +62,7 @@ export default function WatchLaterPage() {
             <article className="panel watch-later-card" key={video.videoId}>
               <a className="watch-later-main" href={getMyTubeUrl(video.videoId)} target="_blank" rel="noreferrer">
                 <div className="watch-later-thumbnail">
-                  {video.thumbnailUrl
-                    ? <img src={video.thumbnailUrl} alt="" loading="lazy" />
-                    : <span>▶</span>}
+                  {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" /> : <span>▶</span>}
                 </div>
                 <div className="watch-later-info">
                   <h2>{video.title || 'タイトル不明'}</h2>

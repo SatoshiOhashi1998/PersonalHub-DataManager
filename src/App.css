@@ -58,3 +58,5 @@
 .watch-history-pagination-buttons .button:disabled{opacity:.4;cursor:not-allowed}
 .watch-history-pagination-buttons>span{min-width:75px;text-align:center;color:#686d85}
 @media(max-width:760px){.watch-history-pagination{align-items:flex-start}.watch-history-pagination-buttons{width:100%;justify-content:space-between;gap:4px}.watch-history-pagination-buttons .button{padding:0 7px}}
+
+.watch-history-date-comments li{display:flex;align-items:center;justify-content:space-between;gap:12px}.watch-history-date-comments .button{height:28px;padding:0 9px;font-size:11px;flex-shrink:0}

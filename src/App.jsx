@@ -557,6 +557,7 @@ function WatchHistoryDetail({ videoId, onBack }) {
   const [video, setVideo] = useState(null)
   const [watchDates, setWatchDates] = useState([])
   const [comments, setComments] = useState([])
+  const [watchHistoryComments, setWatchHistoryComments] = useState([])
   const [loading, setLoading] = useState(true)
   const [commentsLoading, setCommentsLoading] = useState(true)
   const [videoUnavailable, setVideoUnavailable] = useState(false)
@@ -570,8 +571,11 @@ function WatchHistoryDetail({ videoId, onBack }) {
   const refreshComments = async () => {
     const records = getItems(await databaseApi.list('comments'))
       .filter(item => String(item.video_id || '') === String(videoId))
+    const nextHistoryComments = records.filter(item => isWatchHistoryComment(item.content))
+      .sort((a, b) => getWatchDate(b.content).localeCompare(getWatchDate(a.content)) || Number(b.id || 0) - Number(a.id || 0))
     const nextComments = records.filter(item => !isWatchHistoryComment(item.content))
       .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
+    setWatchHistoryComments(nextHistoryComments)
     setComments(nextComments)
     return nextComments
   }
@@ -601,6 +605,8 @@ function WatchHistoryDetail({ videoId, onBack }) {
       if (commentsResult.status === 'fulfilled') {
         const records = getItems(commentsResult.value)
           .filter(item => String(item.video_id || '') === String(videoId))
+        setWatchHistoryComments(records.filter(item => isWatchHistoryComment(item.content))
+          .sort((a, b) => getWatchDate(b.content).localeCompare(getWatchDate(a.content)) || Number(b.id || 0) - Number(a.id || 0)))
         setComments(records.filter(item => !isWatchHistoryComment(item.content))
           .sort((a, b) => Number(b.id || 0) - Number(a.id || 0)))
       } else {
@@ -612,6 +618,23 @@ function WatchHistoryDetail({ videoId, onBack }) {
     load()
     return () => { alive = false }
   }, [videoId])
+
+  async function deleteWatchHistoryComment(comment) {
+    const date = getWatchDate(comment.content)
+    if (!window.confirm(`視聴日 ${date} の履歴コメントを削除しますか？`)) return
+    setCommentSaving(true)
+    setCommentError('')
+    setCommentMessage('')
+    try {
+      await databaseApi.remove('comments', comment.id)
+      await refreshComments()
+      setCommentMessage(`視聴日 ${date} の履歴コメントを削除しました。`)
+    } catch (err) {
+      setCommentError(err.message || '視聴履歴コメントの削除に失敗しました。')
+    } finally {
+      setCommentSaving(false)
+    }
+  }
 
   async function createComment(event) {
     event.preventDefault()
@@ -679,7 +702,7 @@ function WatchHistoryDetail({ videoId, onBack }) {
           <dl><div><dt>チャンネル名</dt><dd>{video.channel_title || '—'}</dd></div><div><dt>公開日</dt><dd>{formatPublishedDate(video.published_at)}</dd></div><div><dt>動画時間</dt><dd>{formatDuration(video.duration)}</dd></div></dl>
         </div>
       </article> : <div className="alert">{videoUnavailable ? 'YouTubeキャッシュに動画情報がありません。視聴履歴は引き続き確認できます。' : '動画情報を取得できませんでした。'}</div>}
-      <section className="panel watch-history-dates"><div className="comments-group-heading"><h2>視聴日</h2><span>{watchDates.length} 回</span></div>{watchDates.length ? <ul>{watchDates.map((date, index) => <li key={`${date}-${index}`}>{date}</li>)}</ul> : <p className="comments-empty">視聴日データがありません。</p>}</section>
+      <section className="panel watch-history-dates"><div className="comments-group-heading"><h2>視聴日</h2><span>{watchHistoryComments.length} 件</span></div>{watchHistoryComments.length ? <ul className="watch-history-date-comments">{watchHistoryComments.map(comment => <li key={comment.id}><span>{getWatchDate(comment.content)}</span><button className="button subtle watch-history-delete-button" type="button" disabled={commentSaving} onClick={() => deleteWatchHistoryComment(comment)}>削除</button></li>)}</ul> : <p className="comments-empty">視聴日データがありません。</p>}</section>
       <section className="panel watch-history-comment-editor">
         <div className="comments-group-heading"><h2>新規コメント</h2></div>
         <form onSubmit={createComment}>

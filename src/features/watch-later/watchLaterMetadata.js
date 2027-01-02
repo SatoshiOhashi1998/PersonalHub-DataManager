@@ -12,21 +12,17 @@ export async function enrichWatchLaterVideos(videos) {
   await Promise.all(missing.map(async (video) => {
     try {
       const detail = await readJson(`/api/youtube/cache/videos/${encodeURIComponent(video.videoId)}`)
-      metadataCache.set(video.videoId, detail && typeof detail === 'object' ? detail : null)
+      if (detail && typeof detail === 'object') metadataCache.set(video.videoId, detail)
     } catch {
-      metadataCache.set(video.videoId, null)
+      // Retry on the next refresh so a newly cached video can leave the unclassified group.
     }
   }))
-
   let channels = []
   try {
     const result = await readJson('/api/youtube/cache/channels')
     channels = Array.isArray(result) ? result : []
-  } catch {
-    // Keep the watch-later list usable when cache metadata is temporarily unavailable.
-  }
+  } catch { /* Keep the list usable when cache metadata is unavailable. */ }
   const channelById = new Map(channels.map((channel) => [channel.channel_id, channel]))
-
   return videos.map((video) => {
     const detail = metadataCache.get(video.videoId)
     const channel = detail?.channel_id ? channelById.get(detail.channel_id) : null
